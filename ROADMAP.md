@@ -1,71 +1,102 @@
 # Anima roadmap
 
-Anima should let a modder answer three questions about a change. Which files supplied the preview? Does the combination look right? Can I reproduce or undo my decision?
+The first release should answer one question quickly. **Do I prefer this texture to the one my game uses now?** The user can compare a new pack without installing it, keep a decision and undo a replacement by disabling one output.
 
-The milestones below describe proposed work. The choice of renderer, interface framework and export formats remains open until the [tool trial](docs/TOOL_TRIAL.md).
+## Delivery order
 
-## 1. Evaluate existing viewers
+| Phase | Outcome | Status |
+| --- | --- | --- |
+| [0A](https://github.com/Gradyglenn41/Anima/issues/1) | Public repository, contributor instructions, offline checks, CI and a Windows trial plan | Foundation |
+| [0B](https://github.com/Gradyglenn41/Anima/issues/2) | Test NIFDiff, TextureCompare and selective BSA reads. Recommend what to reuse. | Next |
+| [1A](https://github.com/Gradyglenn41/Anima/issues/3) | Launch from MO2 and look up a known loose file. Support an explicit standalone base. | Prototype |
+| [1B](https://github.com/Gradyglenn41/Anima/issues/4) | Drop folders, individual DDS files and SSE BSAs. Match candidates against the current baseline. | Prototype |
+| [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side, filter duplicates and choose replacements in bulk or individually. | Prototype |
+| [1D](https://github.com/Gradyglenn41/Anima/issues/6) | Reopen decisions, build a clean loose override and verify rollback. | First usable release |
+| [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Convenience |
+| [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
+| [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
+| [2B](https://github.com/Gradyglenn41/Anima/issues/10) | Compare complete materials and seasonal or regional choices. | Later |
+| [3](https://github.com/Gradyglenn41/Anima/issues/11) | Organize presets and review multiple looks on the same NPC. | Later |
+| [4](https://github.com/Gradyglenn41/Anima/issues/12) | Validate and export reviewed NPC distribution preferences. | Later |
 
-Test both NIFDiff and TextureCompare on the same small set of known assets before implementing a viewer. Verify the sources behind each preview and compare an exported selection with the expected files. Assess standalone use, a small connector, an upstream contribution and a narrowly scoped fork. Build only the missing functionality that materially improves the workflow.
+**1F is optional.** Materials and Characters can proceed with loose output. The [Windows trial](docs/TOOL_TRIAL.md) determines which preview capabilities Anima needs to build.
 
-**Milestone** • A recommendation backed by observed results, known limitations, licensing checks and estimated upkeep. If the tools already solve the preview problem, use them.
+## First usable release
 
-## 2. Share the catalog and review history
+### Find the baseline
 
-- Begin with a read-only scan of selected mod folders. Add MO2 profile and archive resolution where needed. Distinguish installed files, enabled providers, generated files and the assets that actually win.
-- Record each provider, version, relative path, content hash and associated mesh or material. Group maps by the references that use them. Include custom assets even when vanilla has no matching file.
-- Give both workspaces search, tags, filters, bulk edits and a way to resume a review. Save accepted, rejected and undecided choices with notes. Preserve manual choices when rescanning.
-- Flag decisions affected by an update. A changed file under an unchanged name needs review. An unrelated mod update should leave existing decisions intact.
+Launch a portable Windows x64 executable from the MO2 dropdown. Work against the profile visible at launch. Allow an explicit game root for portable installs. On relaunch after a profile switch, repeat the lookup against the new environment. Outside MO2, let the user pick a base folder and label it as such.
 
-**Milestone** • Reopen a project, explain a duplicate path and identify which saved choices changed after replacing one test file.
+For each requested Data-relative path, try the loose file in virtual Data. If absent, check active archives from the effective game settings and enabled plugins in the correct load order. Read the necessary plugin list, including implicit content where applicable. Avoid guessing from file timestamps or every BSA on disk. A known file can have an unknown source mod. Show **unresolved** when the effective file cannot be determined. Reserve **new** for a verified absence.
 
-## 3. Compare assets in context
+Test by changing loose priority and plugin order independently in a disposable setup. Compare known bytes and the enabled plugin list with independent references. Provide a small command-line lookup for repeatable checks. Leave full record parsing, a dedicated MO2 extension and any attempt to rebuild its conflict list out of the prototype.
 
-Use one comparison workflow for both workspaces. Support flat textures, a model under controlled lighting and matched game screenshots. Synchronize image zoom and model cameras where the viewer supports it. Label the actual source of each panel and any fallback. Keep preview results distinct from in-game observations.
+### Compare only what the user drops
 
-Start with existing 3D rendering. Compare 1K, 2K and selective 4K versions at a useful viewing distance. Report estimated texture memory separately from measured game performance. Use targeted in-game checks for visible seams, clipping and incorrect materials. Add a dedicated test environment only if repeated checks justify it.
+- Accept extracted mod roots, including disabled mods, and SSE BSAs. For a single DDS, ask for its relative path if ambiguous. Normalize paths and keep each source isolated, including custom paths absent from vanilla.
+- Index archive entries and read only requested files for preview, hashing or export. Never unpack an entire installed mod into Data. For installers with choices, start from the selected installed variant. Leave full FOMOD handling and RAR support until there is demand.
+- Show the baseline first, alternatives alongside it and the source of each panel. Synchronize pan and zoom. Group obvious companion maps and flag missing or uncertain matches. Avoid silently mixing alternatives.
+- Collapse identical files. Offer a view limited to new or changed comparisons. Display accepted, rejected, undecided and excluded items. Support search, tags and notes. Review folder, category and provider defaults before applying them. Preserve explicit choices and locks.
 
-### Characters
+### Save, build and undo
 
-- Organize BodySlide presets and appearance assets with custom categories and compatibility rules. Support bulk edits with a review step. Optional classification suggestions should leave final choices with the user.
-- Keep the NPC, expression, pose, body shape and lighting fixed when comparing skins. Change one variable at a time. Check head and body matching, neck, wrists, ankles, complexion, age, overlays, hair and eyes.
-- Approve multiple combinations for variety. Distinguish an individual assignment, an eligible pool and an exclusion. Show why a combination is eligible or blocked. Preserve custom NPC assets and explicit choices.
-- Plan skin and asset assignments with SynthEBD and body preset preferences with OBody. Evaluate OSkin separately for overlapping responsibilities. Give each assignment one owner and verify the actual supported formats before writing files.
+Start with a simple local project file. Track the selected provider and version when available, relative paths, relevant hashes, decisions and scope. Recheck affected inputs when a pack changes. Preserve choices across unrelated updates. Only add a database, broad indexing or thumbnail caches if measurements warrant them.
 
-**Milestone** • Compare two looks on the same NPC, keep both available for distribution, and pin one to that character without changing any unrelated assignment.
+| User decision | Expected result on rebuild |
+| --- | --- |
+| Keep the existing game asset | No redundant copy of the baseline |
+| Select a replacement | Copy the approved files and required maps from verified sources |
+| Leave a decision pending | Keep it in the review queue |
+| Clear a previous replacement | Omit it from the next clean output so the underlying file can return |
+| Reopen with the previous Anima output enabled | Recognize the existing selection using the project manifest. Do not discard it as a duplicate or use the old output as the only source. |
 
-### Materials
+Preview the planned changes, affected paths, shared dependencies and missing inputs. Stop affected exports when a required file is missing, changed or unresolved. Build a fresh, removable **loose-file** mod for the selected scope. Store the manifest outside the payload. After enabling it at the intended MO2 priority, verify the selected bytes. Check that disabling it restores the baseline.
+
+**Release check.** Compare three packs on one road, save a choice, reopen with the output enabled, update one source under the same name, then clear and rebuild. The stale file must disappear without losing unrelated decisions.
+
+### Archive reading and output
+
+Reading a candidate BSA and determining which active BSA wins are separate tasks. Neither requires a BSA writer. Keep all exports loose, including selections read from archives.
+
+Under normal Skyrim SE rules, a loose file at the same path wins over a packed replacement. Copying a loose winner into an archive while leaving it enabled changes nothing. Moving the source file would affect other users of that mod, including other profiles. Anima must leave installed sources alone.
+
+Revisit packing only for a measured problem. A future trial could pack stable Anima-owned files with no remaining loose competitors, keep contested paths loose and verify archive activation, order, effective bytes and rollback. Include any loader plugin and rebuild costs in the decision. Compare startup, loading and stutter separately. Do not assume FPS or memory savings. Keeping everything loose is a valid final outcome.
+
+## Materials
+
+Reuse existing 3D previews where possible. Compare a flat texture, the same mesh with synchronized cameras and lighting, and matched game captures. Label fallbacks. Compare 1K, 2K and selective 4K at useful distances. Report estimated texture memory separately from measured game performance.
 
 | Assets | First comparison |
-|---|---|
-| Terrain, trees and flora | Tiling, blending, seasonal transitions, wetness and distant appearance |
-| Architecture and clutter | Timber, stone, plaster, roofs and paving separately, then the assembled building, street and interior |
-| Armor, weapons and clothing | Metal, leather, cloth and effects on a complete set under daylight and interior lighting |
-| Creatures | Fur, scales and skin across the actual mesh and its seams |
+| --- | --- |
+| Terrain, trees and flora | Tiling, blending, wetness, distant appearance and seasonal transitions |
+| Architecture and clutter | Timber, stone, plaster, roofs and paving, then the full building, street and interior |
+| Armor, clothing and weapons | Metal, leather, cloth and effects together under daylight and interior lighting |
+| Creatures | Fur, scales, skin and seams across the actual mesh |
 
-Choose a **complete material**. Keep the relevant color, normal, roughness, metalness, height, glow and other maps with their definitions. Inspect texture sets, shared mesh paths and generated PBR assignments before allowing a local exception. Flag missing maps and unintended cross-pack combinations.
+Review color, normal, roughness, metalness, height, glow and other maps with the definitions that reference them. Inspect texture sets, shared paths and generated PBR assignments. Warn when an intended local change would affect other assets.
 
-#### Seasonal review
+### Seasonal review
 
-Compare providers for a single season, then view each provider across the year. Include winter back to spring. Show the effective result after all choices and fallbacks. The following example uses hypothetical pack names.
+View two providers across all four seasons, then compare them within a season. Show actual selections and fallbacks. A sample road choice might look like this.
 
 | Road dirt | Spring | Summer | Autumn | Winter |
-|---|---|---|---|---|
-| Default choice | Pack A | Pack A | Pack A | Pack A |
-| Seasonal exception | — | — | — | Pack B |
-| Effective selection | Pack A | Pack A | Pack A | Pack B |
+| --- | --- | --- | --- | --- |
+| Default | Pack A | Pack A | Pack A | Pack A |
+| Exception | — | — | — | Pack B |
+| Effective | Pack A | Pack A | Pack A | Pack B |
 
-Check the autumn-to-winter and winter-to-spring boundaries, adjoining surfaces and a location outside the intended area. Keep one consistent default if it looks better across the full year. If the game cannot isolate an override, explain the shared dependency before export. Confirm finalists in game, including actual seasonal changes.
+Only allow an isolated exception when the target supports it. Verify autumn to winter, winter back to spring, the adjoining surface and a location outside the intended area. Recheck after relevant patch generation. Clearing the exception must restore the default.
 
-**Milestone** • A single winter override changes only the intended material. Clearing it restores the default without losing previous review decisions.
+## Characters
 
-## 4. Generate reviewable outputs
+Share the catalog and history with Materials. Organize BodySlide presets, skin sets, eyes, hair and overlays using tags, compatibility rules and reviewed bulk edits. Preserve manual choices. Keep any classification suggestions optional.
 
-Show a dry run listing intended changes, unresolved references, affected NPCs or locations and expected winners. Stop an affected export if a required file is missing or the selected source changed since review.
+Compare two looks while holding the NPC, body, pose, expression and lighting fixed. Inspect complexion, age, head and body matching, neck, wrists, ankles and visible clipping. Confirm finalists in game when possible. Build a dedicated test environment only if repeated checks justify it.
 
-- **Materials** — Generate a separate removable MO2 output for the reviewed scope. Include a source manifest and rollback instructions. Check the result after relevant patch generation.
-- **Characters** — Prepare reviewed compatibility and distribution choices for the selected tools. Validate a small representative sample before wider distribution.
+Keep several eligible looks, pin one to a specific NPC and record exclusions with reasons. Preserve custom NPC assets. Check supported SynthEBD and OBody formats before writing any assignments. Evaluate OSkin only for a gap and give each assignment one owner. Dry-run a small sample, show affected NPCs and verify downstream results. Character output must be reversible independently of global material overrides.
 
-Keep originals intact. Rebuild into a clean output so a discarded choice cannot survive as a stale file. A user should be able to disable a material override without losing character selections, and vice versa.
+## Implementation choices
 
-[Back to Anima](README.md)
+Prefer existing tools, then small adapters. Consider a focused upstream change or fork only after checking reuse terms and observed gaps. The initial Windows candidate is C# on .NET 10 with WPF, Mutagen and xUnit. Check compatibility with MO2 on a real launch before committing to that stack. Share lookup logic between the UI and command line. Add modules, test projects and build steps as features arrive.
+
+[Project overview](README.md) · [Contributor guidance](AGENTS.md)
