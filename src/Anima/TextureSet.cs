@@ -1,0 +1,135 @@
+namespace Anima;
+
+// One index key per directory and stem. Only suffixes we understand participate.
+internal sealed class TextureSet(string key)
+{
+    private static readonly string[] Suffixes = ["", "_n", "_msn", "_s", "_sk", "_g", "_m", "_p", "_h"];
+    public string Key { get; } = key;
+    public string Name { get; } = Path.GetFileName(key);
+    public string Folder { get; } = Path.GetDirectoryName(key) ?? "";
+    public string Category { get; } = Classify(key);
+    public string Base => Key + ".dds";
+    public Dictionary<int, TextureSource> Sources { get; } = [];
+    public Dictionary<int, Bundle> Results { get; } = [];
+    public int Added { get; set; }
+    public bool Changed { get; set; }
+    public string[] Paths { get; } = Suffixes.Select(s => key + s + ".dds")
+        .Where(p => TextureSource.Stem(p) == key).ToArray();
+
+    private static string Classify(string key)
+    {
+        var parts = key.Split('\\').SkipLast(1).ToArray();
+        if (parts.Contains("roads")) return "Roads";
+        if (parts.Contains("mountains")) return "Mountains";
+        if (parts.Any(s => s is "flora" or "foliage" or "plants" or "trees")) return "Flora";
+        if (parts.Contains("character")) return "Characters";
+        return parts.FirstOrDefault(p => p != "textures") switch
+        {
+            "landscape" or "landscapes" => "Landscape",
+            "architecture" => "Architecture",
+            "cities" or "towns" => "Cities",
+            "armor" or "armors" => "Armor",
+            "dungeons" or "dungeon" => "Dungeons",
+            "clutter" => "Clutter",
+            "weapons" => "Weapons",
+            _ => "Uncategorized"
+        };
+    }
+
+    public static TextureSet[] Group(IEnumerable<TextureSource> sources)
+    {
+        Dictionary<string, TextureSet> rows = [];
+        foreach (var source in sources)
+        foreach (string path in source.Paths)
+        {
+            string stem = TextureSource.Stem(path);
+            if (!rows.TryGetValue(stem, out var row)) rows.Add(stem, row = new(stem));
+            row.Sources[source.Provider.Id] = source;
+        }
+        return rows.Values.OrderBy(r => r.Key, StringComparer.Ordinal).ToArray();
+    }
+
+    public IEnumerable<string> Members(TextureSource source) => Paths.Where(source.Contains);
+
+    public Bundle Read(string root, int id, CancellationToken token = default)
+    {
+        var source = id == 0 ? null : Sources[id];
+        var provider = source?.Provider ?? new Provider(0, root, "baseline");
+        Dictionary<string, Sample> maps = [];
+        foreach (string path in Paths)
+        {
+            token.ThrowIfCancellationRequested();
+            if (source != null)
+            {
+                if (source.Contains(path)) maps[path] = source.Lookup(path);
+                continue;
+            }
+            try
+            {
+                var file = Inspector.ReadAt(root, path);
+                if (file.Sha256 != null) maps[path] = new(0, file.Status, file.Size, file.Sha256);
+            }
+            catch (Exception ex) when (Bsa.ReadFailure(ex)) { maps[path] = new(0, "read-error"); }
+        }
+        return new(provider, maps);
+    }
+
+    public void Accept(Bundle bundle)
+    {
+        int id = bundle.Source.Id;
+        if (Results.TryGetValue(id, out var old) && !old.SameRead(bundle)) Changed = true;
+        Results[id] = bundle;
+    }
+
+    public bool NormalDiffers(Bundle other) => Results.TryGetValue(0, out var current) &&
+        current.Hash(Base) != null && current.Hash(Base) == other.Hash(Base) &&
+        current.NormalHash != null && other.NormalHash != null && current.NormalHash != other.NormalHash;
+
+    public bool Stale(Decision? choice)
+    {
+        if (choice == null) return false;
+        bool Different(Bundle previous)
+        {
+            int? id = previous.Source.Id == 0 ? 0 :
+                Sources.Values.FirstOrDefault(s => s.Provider.Origin == previous.Source.Origin)?.Provider.Id;
+            return id == null || Results.TryGetValue(id.Value, out var now) && !previous.SameRead(now);
+        }
+        return choice.Group != null && Different(choice.Group) ||
+            choice.Baseline != null && Different(choice.Baseline) ||
+            choice.Exceptions.Any(pair =>
+            {
+                var pick = pair.Value;
+                int? id = pick.Source!.Id == 0 ? 0 :
+                    Sources.Values.FirstOrDefault(s => s.Provider.Origin == pick.Source.Origin)?.Provider.Id;
+                return id == null || Results.TryGetValue(id.Value, out var now) &&
+                    (!now.Maps.TryGetValue(pair.Key, out var sample) || !Review.Matches(pick, now.Source, sample));
+            });
+    }
+}
+
+internal record Bundle(Provider Source, Dictionary<string, Sample> Maps)
+{
+    public string? Hash(string path) => Maps.GetValueOrDefault(path)?.Sha256;
+    public string? Base => Maps.Keys.FirstOrDefault(p => TextureSource.MapRole(p) == "base");
+    private IEnumerable<string> Normals => Maps.Keys.Where(IsNormal);
+    public static bool IsNormal(string p) => TextureSource.MapRole(p) is "normal" or "model-normal";
+    public string? NormalHash => Normals.Count() == 1 ? Hash(Normals.First()) : null;
+    public string? PreviewPath => Base ?? Maps.Keys.FirstOrDefault();
+    public string? Warning => Maps.Count == 0 ? "Unresolved" :
+        Maps.Values.Any(s => s.Status == "ambiguous") || Normals.Count() > 1 ? "Ambiguous" :
+        Maps.Values.Any(s => s.Sha256 == null) ? "Unreadable" :
+        Source.Kind == "dds" ? "Unchecked siblings" :
+        Base == null ? (Normals.Any() ? "Normal only" : "No base") :
+        NormalHash == null ? "Missing normal" : null;
+
+    public bool SameRead(Bundle other) => Source.Origin == other.Source.Origin &&
+        Maps.Count == other.Maps.Count && Maps.All(pair =>
+            other.Maps.TryGetValue(pair.Key, out var sample) && sample.Member == pair.Value.Member &&
+            sample.Sha256 == pair.Value.Sha256 && sample.Status == pair.Value.Status);
+
+    public bool Duplicate(Bundle other) => Warning == null && other.Warning == null &&
+        Maps.Count == other.Maps.Count && Maps.All(pair => pair.Value.Sha256 == other.Hash(pair.Key));
+
+    public IEnumerable<KeyValuePair<string, Sample>> Included => Maps.Where(pair =>
+        pair.Value.Sha256 != null && !(IsNormal(pair.Key) && Normals.Count() > 1));
+}

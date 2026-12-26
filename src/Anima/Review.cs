@@ -1,50 +1,117 @@
+using System.Collections.Immutable;
+
 namespace Anima;
 
-// Paths are normalized index keys. Source numbers are for display only and may
-// move when a nested archive appears or disappears during a refresh.
 internal record Decision(string Action, Provider? Source = null, Sample? Reviewed = null,
-    bool Locked = false, bool Pending = false, string? BaselineHash = null);
+    bool Locked = false, bool Pending = false, string? BaselineHash = null,
+    Bundle? Group = null, Bundle? Baseline = null)
+{
+    public int Generation { get; init; }
+    public ImmutableDictionary<string, Decision> Exceptions { get; init; } =
+        ImmutableDictionary<string, Decision>.Empty;
+
+    public Dictionary<string, Decision> Included()
+    {
+        var result = Exceptions.ToDictionary();
+        if (Group != null)
+            foreach (var (path, sample) in Group.Included)
+                result.TryAdd(path, new(Action, Group.Source, sample, BaselineHash: Baseline?.Hash(path)));
+        return result;
+    }
+}
 
 internal sealed class Review
 {
-    private readonly Dictionary<string, Decision> decisions = [];
-    private readonly HashSet<(string Path, string Origin)> exclusions = [];
-    public bool HasWork => decisions.Count > 0 || exclusions.Count > 0;
-    public int ReviewedCount { get; private set; }
-    public Decision? Get(string path) => decisions.GetValueOrDefault(path);
-    public bool Excluded(string path, Provider provider) => exclusions.Contains((path, provider.Origin));
+    // Immutable roots share unchanged entries. A whole set (or pending batch)
+    // is one history entry, including the acknowledgement of a newly added pack.
+    private record State(ImmutableDictionary<string, Decision> Decisions,
+        ImmutableHashSet<(string Key, string Origin)> Exclusions);
+    private State state = new(ImmutableDictionary<string, Decision>.Empty,
+        ImmutableHashSet<(string, string)>.Empty);
+    private readonly Stack<(string Key, State Value)> undo = [];
+    private readonly Stack<(string Key, State Value)> redo = [];
 
-    public void Choose(string path, Decision? value)
+    private void Save(string key, State next)
     {
-        var old = Get(path);
-        if (old?.Locked == true || (value?.Source != null && Excluded(path, value.Source))) return;
-        if (old?.Reviewed != null) ReviewedCount--;
-        if (value?.Reviewed != null) ReviewedCount++;
-        if (value == null) decisions.Remove(path);
-        else decisions[path] = value;
+        if (state == next) return;
+        undo.Push((key, state));
+        redo.Clear();
+        state = next;
     }
 
-    public void ToggleLock(string path)
+    public string? Move(bool forward)
     {
-        if (Get(path) is Decision d) decisions[path] = d with { Locked = !d.Locked };
+        if (!(forward ? redo : undo).TryPop(out var entry)) return null;
+        (forward ? undo : redo).Push((entry.Key, state));
+        state = entry.Value;
+        return entry.Key;
     }
 
-    public void ToggleExclusion(string path, Provider provider)
+    public bool HasWork => state.Decisions.Count > 0 || state.Exclusions.Count > 0;
+    public int ReviewedCount => state.Decisions.Values.Count(d => d.Reviewed != null);
+    public Decision? Get(string key) => state.Decisions.GetValueOrDefault(key);
+    public bool Excluded(string key, Provider provider) => state.Exclusions.Contains((key, provider.Origin));
+
+    public void Choose(string key, Decision? value)
     {
-        var d = Get(path);
-        if (d?.Locked == true || d?.Source?.Origin == provider.Origin) return;
-        if (!exclusions.Remove((path, provider.Origin))) exclusions.Add((path, provider.Origin));
+        if (Get(key)?.Locked == true || value?.Source != null && Excluded(key, value.Source)) return;
+        Save(key, state with { Decisions = value == null ? state.Decisions.Remove(key) : state.Decisions.SetItem(key, value) });
     }
 
-    public bool Eligible(string path, Provider source) =>
-        !Excluded(path, source) && Get(path) is null or { Pending: true, Locked: false };
-
-    // A default is a proposal. It does not claim the user saw any bytes.
-    public void Apply(IEnumerable<string> paths, Provider source)
+    public void Pick(string key, Bundle bundle, Bundle baseline, int generation)
     {
-        foreach (string path in paths)
-            if (Eligible(path, source))
-                decisions[path] = new("Default", source, Pending: true);
+        if (!bundle.Included.Any()) return;
+        var prior = Get(key);
+        var choice = new Decision(bundle.Source.Id == 0 ? "Kept" : "Selected", bundle.Source,
+            Group: bundle, Baseline: baseline) { Generation = generation };
+        if (prior != null) choice = choice with { Exceptions = prior.Exceptions };
+        Choose(key, choice);
+    }
+
+    public void Override(string key, string path, Decision? map)
+    {
+        var d = Get(key) ?? new Decision("Exceptions");
+        if (map?.Source != null && Excluded(key, map.Source)) return;
+        var exceptions = map == null ? d.Exceptions.Remove(path) : d.Exceptions.SetItem(path, map);
+        Choose(key, exceptions.IsEmpty && d.Action == "Exceptions" ? null : d with { Exceptions = exceptions });
+    }
+
+    public void Defer(string key)
+    {
+        var d = Get(key) ?? new Decision("Deferred");
+        Choose(key, d with { Action = "Deferred", Group = null, Baseline = null, Source = null, Pending = false });
+    }
+
+    public void ToggleLock(string key)
+    {
+        if (Get(key) is Decision d)
+            Save(key, state with { Decisions = state.Decisions.SetItem(key, d with { Locked = !d.Locked }) });
+    }
+
+    public void ToggleExclusion(string key, Provider provider)
+    {
+        var d = Get(key);
+        if (d?.Locked == true || d?.Source?.Origin == provider.Origin ||
+            d?.Exceptions.Values.Any(x => x.Source?.Origin == provider.Origin) == true) return;
+        var value = (key, provider.Origin);
+        Save(key, state with { Exclusions = Excluded(key, provider)
+            ? state.Exclusions.Remove(value) : state.Exclusions.Add(value) });
+    }
+
+    public bool Eligible(string key, Provider source) =>
+        !Excluded(key, source) && (Get(key) is null or { Pending: true, Locked: false, Exceptions.Count: 0 });
+
+    public void Apply(IEnumerable<string> keys, Provider source)
+    {
+        var result = state.Decisions;
+        string? first = null;
+        foreach (string key in keys)
+            if (Eligible(key, source))
+            {
+                first ??= key;
+                result = result.SetItem(key, new("Default", source, Pending: true));
+            }
+        if (first != null) Save(first, state with { Decisions = result });
     }
 
     public static bool Matches(Decision choice, Provider source, Sample sample) =>
