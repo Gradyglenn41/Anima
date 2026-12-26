@@ -20,14 +20,18 @@ public static class Program
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
-        if (args is ["--help"] or ["inspect", "--help"])
+        if (args is ["--help"] or ["inspect", "--help"] or ["compare", "--help"])
         {
             output.WriteLine(Usage);
+            output.WriteLine(CompareUsage);
             return 0;
         }
 
         try
         {
+            if (args is ["compare", ..])
+                return Compare(args, output);
+
             var (mode, root, path) = args switch
             {
                 ["inspect", "--path", var p, var option, var dir] => (option, dir, p),
@@ -39,7 +43,7 @@ public static class Program
 
             bool game = mode == "--game-root";
             var file = Inspector.Inspect(root, path, game);
-            var plugins = game ? ReadPlugins() : new PluginList("not-applicable", []);
+            var plugins = game ? PluginList.Visible() : new PluginList("not-applicable", []);
             output.WriteLine(JsonSerializer.Serialize(new
             {
                 mode = game ? "game-root" : "base",
@@ -60,10 +64,52 @@ public static class Program
         }
     }
 
-    private static PluginList ReadPlugins()
+    private const string CompareUsage =
+        "Anima.exe compare (--game-root <game> [--game-ini <ini>] | --base <root> [--base-archive <relative.bsa>] ...) " +
+        "--source <folder|file.dds|file.bsa> [--path <relative>] ... [--only <relative.dds>] [--pause]";
+
+    private static int Compare(string[] args, TextWriter output)
     {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return local.Length == 0 ? new("unavailable", []) :
-            PluginList.Read(Path.Combine(local, "Skyrim Special Edition", "plugins.txt"));
+        string? root = null;
+        bool game = false;
+        List<Candidate> sources = [];
+        List<string> archives = [];
+        string? only = null;
+        string? ini = null;
+        for (int i = 1; i < args.Length; i += 2)
+        {
+            if (i + 1 == args.Length || args[i + 1].StartsWith("--") || string.IsNullOrWhiteSpace(args[i + 1]))
+                throw new ArgumentException(CompareUsage);
+            string value = args[i + 1];
+            switch (args[i])
+            {
+                case "--base" or "--game-root" when root is null:
+                    root = value;
+                    game = args[i] == "--game-root";
+                    break;
+                case "--source":
+                    sources.Add(new(value));
+                    break;
+                case "--base-archive":
+                    archives.Add(value);
+                    break;
+                case "--game-ini" when ini is null:
+                    ini = value;
+                    break;
+                case "--only" when only is null:
+                    only = value;
+                    break;
+                case "--path" when i >= 3 && args[i - 2] == "--source":
+                    sources[^1] = sources[^1] with { Relative = value };
+                    break;
+                default:
+                    throw new ArgumentException(CompareUsage);
+            }
+        }
+        if (root is null || sources.Count == 0)
+            throw new ArgumentException(CompareUsage);
+        var report = Comparison.Compare(root, game, sources, only, archives, ini);
+        output.WriteLine(JsonSerializer.Serialize(report, JsonSerializerOptions.Web));
+        return report.HasErrors ? 3 : 0;
     }
 }

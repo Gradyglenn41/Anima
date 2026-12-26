@@ -1,0 +1,98 @@
+using Mutagen.Bethesda.Archives;
+using Noggog;
+
+namespace Anima.Tests;
+
+public class ArchiveTests
+{
+    private const string Road = @"textures\road.dds";
+
+    private sealed class Member(string path, params byte[] bytes) : IArchiveFile
+    {
+        public int Reads { get; private set; }
+        public string Path => path;
+        public uint Size => (uint)bytes.Length;
+        public Stream AsStream()
+        {
+            Reads++;
+            return new MemoryStream(bytes, writable: false);
+        }
+        public byte[] GetBytes() => throw new NotSupportedException();
+        public ReadOnlySpan<byte> GetSpan() => throw new NotSupportedException();
+        public ReadOnlyMemorySlice<byte> GetMemorySlice() => throw new NotSupportedException();
+    }
+
+    private static TextureSource Archive(int id, params Member[] entries)
+    {
+        var source = new TextureSource(new(id, "fixture.bsa", "bsa"));
+        source.IndexMembers(() => entries);
+        return source;
+    }
+
+    [Fact]
+    public void ExplicitOrderStreamsOnlyTheSelectedMember()
+    {
+        var first = new Member("Textures/Road.dds", 1);
+        var second = new Member(Road, 2, 3);
+        var other = new Member("custom.dds", 5);
+        var a = Archive(-1, first, other);
+        var b = Archive(-2, second);
+        Assert.Equal(0, first.Reads);
+        var winner = Comparison.LookupStack(Road, [a, b]);
+        Assert.Equal(-2, winner.Id);
+        Assert.Equal(2L, winner.Size);
+        Assert.Equal(0, first.Reads);
+        Assert.Equal(1, second.Reads);
+        var reversed = Comparison.LookupStack(Road, [b, a]);
+        Assert.Equal(-1, reversed.Id);
+        Assert.Equal(first.Path, reversed.Member);
+        Assert.NotEqual(winner.Sha256, reversed.Sha256);
+        Assert.Equal("unresolved", Comparison.LookupStack("absent.dds", [b, a]).Status);
+        Assert.Equal(0, other.Reads);
+    }
+
+    [Fact]
+    public void CollidingNamesNeverFallThroughToLowerPriority()
+    {
+        var a = Archive(-1, new Member(Road, 1));
+        var b = Archive(-2, new Member(Road, 2), new Member("Textures/ROAD.dds", 3));
+        Assert.Equal("ambiguous", Comparison.LookupStack(Road, [a, b]).Status);
+    }
+
+    [Theory]
+    [InlineData(@"..\outside.dds")]
+    [InlineData(@"C:\outside.dds")]
+    [InlineData("textures/aux.dds")]
+    [InlineData("textures/road.dds:secret.dds")]
+    public void UnsafeMemberInvalidatesIndex(string name)
+    {
+        var member = new Member(name, 1);
+        var source = Archive(1, new Member(Road), member);
+        Assert.Empty(source.Paths);
+        Assert.Equal("read-error", source.Lookup(Road).Status);
+        Assert.Equal(0, member.Reads);
+    }
+
+    [Fact]
+    public void DiscoverySeparatesIniImplicitAndEnabledEvidence()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var data = temp.CreateSubdirectory("Data");
+            foreach (string file in new[] { "Extra.esl", "B.esp", "A.esp", "Core.bsa", "Extra.bsa",
+                "B - Textures.bsa", "A.bsa", "Unused.bsa" })
+                File.WriteAllText(Path.Combine(data.FullName, file), "");
+            File.WriteAllText(Path.Combine(temp.FullName, "Skyrim.ccc"), "Extra.esl");
+            string ini = Path.Combine(temp.FullName, "Skyrim.ini");
+            File.WriteAllText(ini, "[Archive]\nsResourceArchiveList=Core.bsa\n");
+            var evidence = GameArchiveEvidence.Discover(data.FullName, ini, new("partial", ["B.esp", "A.esp"]));
+            Assert.Equal(["Core.bsa"], evidence.Ini);
+            Assert.Equal(["Extra.bsa"], evidence.Implicit);
+            Assert.Equal(["B - Textures.bsa", "A.bsa"], evidence.Enabled);
+            Assert.DoesNotContain("Unused.bsa", evidence.Names());
+            Assert.Empty(GameArchiveEvidence.Discover(data.FullName, ini, new("uncertain", ["B.esp"])).Enabled);
+        }
+        finally { temp.Delete(true); }
+    }
+}

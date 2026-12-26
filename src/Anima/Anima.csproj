@@ -14,4 +14,9 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Anima.Tests" />
+    <PackageReference Include="Mutagen.Bethesda.Core" Version="0.55.0" />
+  </ItemGroup>
+
 </Project>
