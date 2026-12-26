@@ -2,6 +2,8 @@
 
 Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. Its read-only commands inspect a loose file or compare alternatives through Mod Organizer 2 (MO2) or against a standalone asset tree.
 
+The [Phase 1B engine](docs/PHASE_1B.md) is available now. The [Phase 1C desktop viewer](ROADMAP.md#phase-1c) is next.
+
 ## Build and test
 
 Use Windows x64 and the .NET 10 SDK. Run these commands from the repository root.
@@ -92,3 +94,13 @@ Both workspaces share the catalog, previews and review history. Changing one NPC
 - [Development workflow and local checks](AGENTS.md)
 
 The repository is public. Keep personal projects, game files, captures, archives, machine paths and load orders outside Git.
+
+## License
+
+Copyright © 2026 Anima contributors.
+
+You may redistribute and modify Anima under the [GNU General Public License, version 3 only](LICENSE) as published by the Free Software Foundation (SPDX identifier `GPL-3.0-only`). Anima comes without warranty, including any implied warranty of merchantability or fitness for a particular purpose.
+
+Third-party components retain their own licenses. Anima uses [Mutagen.Bethesda.Core 0.55.0](https://www.nuget.org/packages/Mutagen.Bethesda.Core/0.55.0) for selective SSE archive reads. The project license grants no rights to redistribute game or mod assets.
+
+Before distributing binaries, check the exact direct and transitive dependencies, include the license and required notices, and provide the corresponding source and build instructions for that version. See the [release checklist](ROADMAP.md#distribution).

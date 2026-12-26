@@ -1,12 +1,12 @@
 # Working on Anima
 
-Start with [the roadmap](ROADMAP.md) and the assigned issue. The [1A diagnostic](docs/PHASE_1A.md) is merged. Next is [1B · compare candidate textures](https://github.com/Gradyglenn41/Anima/issues/4). Start with folders and DDS files. Keep that comparison usable even when archive resolution is unavailable.
+Start with the [roadmap](ROADMAP.md#phase-1c), [issue #5](https://github.com/Gradyglenn41/Anima/issues/5) and [1B results](docs/PHASE_1B.md). Next is **1C, visual selection**. The CLI already handles folders, mapped DDS files and SSE BSA candidates. Effective game archive order remains open in [#4](https://github.com/Gradyglenn41/Anima/issues/4) and can proceed independently.
 
 ## Working agreement
 
 - Start from current `main` on a short-lived branch. Check `git status` first and preserve unrelated work. Keep each PR focused on one useful result. Link the issue and summarize what changed, what was tested and what is still uncertain.
-- Prefer a working comparison over infrastructure. Add projects, dependencies, caches and automation when a measured need justifies them. Use C# and .NET 10 for the Windows x64 diagnostic. Defer the desktop framework decision until the comparison UI.
-- Use existing readers and viewers where practical. Verify the license, revision, dependencies and required notices before copying or distributing code or binaries. A standalone trial does not grant redistribution rights.
+- Prefer a working comparison over infrastructure. Add projects, dependencies, caches and automation when a measured need justifies them. Use C# and .NET 10 on Windows x64, with WPF for the viewer.
+- Anima is [GPL-3.0-only](README.md#license). Retain Mutagen for SSE BSA reads. Check license compatibility, revision, dependencies and notices before adding a DDS decoder or other library. Follow the [distribution checklist](ROADMAP.md#distribution) before shipping.
 - Keep `main` usable. Submit work for review and merge when the owner has authorized the merge and the relevant checks pass. Treat a successful merge and permission to deploy to someone's game as separate decisions.
 
 ## Public repository, private inputs
@@ -18,13 +18,14 @@ Start with [the roadmap](ROADMAP.md) and the assigned issue. The [1A diagnostic]
 
 When a private assignment authorizes visual delivery, use only its verified owner-only phase folder for reviewed comparison PNGs. Keep raw evidence local and keep private links and folder IDs out of GitHub. The command-line checks need no screenshots.
 
-## Phase 1B
+## Phase 1C
 
-- **1B.1 · Loose inputs.** Reuse `inspect` for a read-only `compare` command. Query one explicit game or standalone root for the union of relative DDS paths found in the supplied candidates. Never scan the entire installation. Retain each source even when bytes match. Follow the [comparison checks](ROADMAP.md#phase-1b).
-- **1B.2 · Archive inputs.** Keep a working loose comparison checkpoint. Before matching plugins to BSAs, address Windows plugin-list encoding and cover non-ASCII names. Review reader dependencies and distribution terms before integration. Test selected archive reads separately from active archive order. Leave unverified results unresolved.
-- Preserve `inspect` behavior and exit codes. Keep absent loose files distinct from read errors. Report unknown profile or provider honestly. Use hashes to compare content, never to infer the provider. Plugin order cannot identify the loose winner.
-- Prefer the normal Release host. Keep the CET opt-out confined to the separate `MO2` configuration and publish directory for affected setups. Retest Release after MO2 or USVFS upgrades. Never change system-wide protection. See the [Windows findings](docs/PHASE_1A.md).
-- Use synthetic regression cases and a focused isolated Windows check. Record results for each stage independently. If archive work stalls, preserve the working comparison and identify the remaining check in #4. Leave the UI, project persistence, exports and packing to their own phases.
+- Start with a real road DDS in a pinned baseline and one alternative. Add more candidates without rebuilding the entire comparison on every click. Reuse the 1B lookup in-process. Index each source once per session, refresh changed sources and load selected maps on demand. Keep the window responsive and discard stale preview results.
+- Preserve `inspect`, `compare`, JSON and exit codes. Report an explicit filter with no candidate match clearly. Test this separately from an unresolved baseline. A visible game loose file is usable even when its provider is unknown. Never infer an active archive winner or a new asset from a loose miss.
+- Keep source identity, archive member, normalized path and hash tied to the bytes shown. Group equal content only for display. Treat filename matches as hints. Check companions within the selected source and distinguish unchecked, missing, unreadable, ambiguous and verified reads.
+- Follow the [viewer checks](ROADMAP.md#phase-1c). Keep decisions in memory. Preserve explicit choices when previewing bulk changes. Leave persistence and loose builds to [#6](https://github.com/Gradyglenn41/Anima/issues/6).
+- Prefer Release. Keep the CET opt-out confined to the separate `MO2` configuration and publish directory for affected setups. Verify the actual viewer host in isolated MO2. Retest Release after MO2 or USVFS upgrades. Never change system-wide protection. See the [Windows findings](docs/PHASE_1A.md).
+- Record focused automated tests and isolated Windows results separately. Describe any missing coverage. Use synthetic inputs for public examples and keep private comparisons out of GitHub.
 
 ## Product boundaries
 
