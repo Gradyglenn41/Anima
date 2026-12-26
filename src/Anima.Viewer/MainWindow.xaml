@@ -2,7 +2,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Anima  ·  Texture review"
  Width="1480" Height="930" MinWidth="920" MinHeight="520" WindowStartupLocation="CenterScreen"
  FontFamily="Segoe UI" FontSize="13" Background="#10151D" Foreground="#EDF2FA" AllowDrop="True" Drop="DropFiles">
- <DockPanel>
+ <DockPanel Background="#10151D">
   <Border DockPanel.Dock="Top" Background="#171F2B" Padding="20,14" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1">
    <DockPanel>
     <StackPanel Orientation="Horizontal">
@@ -12,6 +12,7 @@
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
      <Button Content="Set base" Click="ChooseBase"/>
      <Button Content="Refresh" Click="Refresh"/>
+     <Button Content="Add files" Click="ChooseFiles"/>
      <Button Content="＋  Add folder" Style="{StaticResource Primary}" Click="ChooseSource"/>
     </StackPanel>
     <TextBlock Name="RootLabel" Text="Choose a standalone base to begin" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -26,6 +27,11 @@
   <Border DockPanel.Dock="Left" Width="238" Background="#151D28" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0" Padding="12,20">
    <DockPanel>
     <TextBlock DockPanel.Dock="Top" Name="Count" Text="TEXTURES" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="7,0,0,14"/>
+    <ComboBox Name="Filter" DockPanel.Dock="Top" SelectionChanged="ChangeFilter" Margin="0,0,0,8" ToolTip="Filter by source"/>
+    <TextBlock Text="Search paths" DockPanel.Dock="Top" Margin="5,4,0,6" Foreground="{StaticResource Muted}"/>
+    <TextBox Name="Search" Margin="0,0,0,8" DockPanel.Dock="Top" TextChanged="SearchPaths" Padding="8" ToolTip="Search by filename or relative path"/>
+    <CheckBox Name="Changes" DockPanel.Dock="Top" Click="ScanChanges" Content="Changes &amp; unknowns" ToolTip="Read hashes for all candidate paths. Refresh after input changes." Margin="3,0,0,5"/>
+    <CheckBox Name="HideSame" DockPanel.Dock="Top" Click="Redisplay" Content="Hide identical" Margin="3,0,0,8"/>
     <ListBox Name="Files" SelectionChanged="Navigate" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
      <ListBox.ItemTemplate>
       <DataTemplate>
@@ -41,12 +47,15 @@
   <DockPanel Margin="14,18,14,16">
    <DockPanel DockPanel.Dock="Top" Margin="6,0,6,16">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Name="Previous" Content="‹" Click="PreviousPage" ToolTip="Previous alternatives"/>
+     <TextBlock Name="Page" Margin="5,0" VerticalAlignment="Center"/>
+     <Button Name="Next" Content="›" Click="NextPage" ToolTip="Next alternatives" Margin="3,0,16,0"/>
      <TextBlock Text="Linked views" Foreground="{StaticResource Mint}" Margin="0,0,12,0" VerticalAlignment="Center"/>
      <Button Content="−" Click="ZoomOut"/><Button Name="Scale" Content="Fit" Click="Fit"/><Button Content="+" Click="ZoomIn"/>
     </StackPanel>
     <StackPanel>
      <TextBlock Name="TitleLabel" Text="Compare textures" FontWeight="SemiBold" FontSize="23" TextTrimming="CharacterEllipsis"/>
-     <TextBlock Name="PathLabel" Text="Choose a base, then drop a mod folder" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Name="PathLabel" Text="Set a base, then drop folders, DDS files or SSE BSAs" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
    </DockPanel>
    <UniformGrid Name="Panes" Rows="1"/>

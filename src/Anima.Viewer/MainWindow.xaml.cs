@@ -46,6 +46,9 @@ public partial class MainWindow : Window
                         if (!SetRoot(value, args[i] == "--game-root")) return;
                         break;
                     case "--source": inputs.Add(new(value)); break;
+                    case "--path" when i >= 3 && args[i - 2] == "--source":
+                        inputs[^1] = inputs[^1] with { Relative = value };
+                        break;
                     case "--only": first = value; break;
                     default: Status.Text = "Unknown or duplicate option"; return;
                 }
@@ -76,76 +79,225 @@ public partial class MainWindow : Window
     private async void ChooseSource(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Choose a mod folder" };
-        if (!indexing && dialog.ShowDialog(this) == true) await Add(dialog.FolderName);
+        if (!indexing && dialog.ShowDialog(this) == true) await Add([dialog.FolderName]);
+    }
+
+    private async void ChooseFiles(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Multiselect = true, Filter = "Texture sources|*.dds;*.bsa" };
+        if (!indexing && dialog.ShowDialog(this) == true) await Add(dialog.FileNames);
     }
 
     private async void DropFiles(object sender, DragEventArgs e)
     {
-        if (!indexing && e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-            await Add(files[0]);
+        if (!indexing && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+            await Add(files);
     }
 
-    private async Task Add(string path)
+    private async Task Add(string[] paths)
     {
         if (root == null) { Status.Text = "Choose a base first"; return; }
-        inputs.Clear();
-        inputs.Add(new(path));
-        await Index();
+        List<Candidate> additions = [];
+        foreach (string path in paths)
+        {
+            string? target = null;
+            if (TextureSource.IsDds(path))
+            {
+                target = Microsoft.VisualBasic.Interaction.InputBox(
+                    $"Map {ShortName(path)} to a relative DDS path", "Anima",
+                    (Files.SelectedItem as Item)?.Key ?? ShortName(path));
+                if (target.Length == 0) continue;
+            }
+            additions.Add(new(path, target));
+        }
+        if (additions.Count > 0) await Index(null, additions);
     }
 
     private async void Refresh(object sender, RoutedEventArgs e) => await Index((Files.SelectedItem as Item)?.Key);
 
-    private async Task Index(string? first = null)
+    private Item[] items = [];
+    private int page;
+    private string Warnings => sources.Any(s => s.Provider.Error != null)
+        ? "Archive index failed · see source list     " : "";
+
+    private async Task Index(string? first = null, List<Candidate>? additions = null)
     {
         if (root == null || indexing) return;
         indexing = true;
-        revision++;
-        Panes.Children.Clear();
-        Files.ItemsSource = null;
+        StopScan();
+        ClearPreview();
+        Files.IsEnabled = Filter.IsEnabled = Search.IsEnabled = false;
         Status.Text = "Indexing candidates…";
         try
         {
             var indexed = await Task.Run(() =>
             {
-                var providers = TextureSource.Index(inputs);
-                var items = providers.SelectMany(s => s.Paths).Distinct().Order(StringComparer.Ordinal)
+                var providers = additions == null ? TextureSource.Index(inputs) :
+                    sources.Concat(TextureSource.Index(additions, sources.Count)).ToList();
+                var union = providers.SelectMany(s => s.Paths).Distinct().Order(StringComparer.Ordinal)
                     .Select(p => new Item(p)).ToArray();
-                return (providers, items);
+                return (providers, union);
             });
+            if (additions != null) inputs.AddRange(additions);
             sources = indexed.providers;
-            Count.Text = $"TEXTURES     {indexed.items.Length:N0}";
-            Files.ItemsSource = indexed.items;
-            var target = first == null ? indexed.items.FirstOrDefault() :
-                indexed.items.FirstOrDefault(i => i.Key.Equals(first.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase));
-            if (target == null)
-                Status.Text = sources.Count == 0 ? "Drop a candidate folder" : "No matching candidate textures";
-            else
+            items = indexed.union;
+            Filter.ItemsSource = sources.Select(s => $"{s.Provider.Id:00}   " +
+                (s.Provider.Error != null ? "Failed · " : "") + ShortName(s.Provider.Origin))
+                .Prepend($"All sources   ·   {sources.Count}").ToArray();
+            Filter.SelectedIndex = 0;
+            Search.Clear();
+            FilterPaths(first);
+        }
+        catch (Exception ex)
+        {
+            Status.Text = ex is ArgumentException ? ex.Message : "Source indexing failed";
+            if (additions == null)
             {
-                Files.SelectedItem = target;
-                Files.ScrollIntoView(target);
+                Files.ItemsSource = Filter.ItemsSource = null;
+                items = [];
+                sources = [];
+                inputs.Clear();
             }
         }
-        catch (Exception ex) { Status.Text = ex is ArgumentException ? ex.Message : "Source indexing failed"; }
-        finally { indexing = false; }
+        finally { indexing = false; Files.IsEnabled = Filter.IsEnabled = Search.IsEnabled = true; }
+    }
+
+    private CancellationTokenSource? scan;
+    private HashSet<string>? changed;
+
+    private void StopScan()
+    {
+        scan?.Cancel();
+        scan = null;
+        changed = null;
+        Changes.IsChecked = false;
+    }
+
+    private async void ScanChanges(object sender, RoutedEventArgs e)
+    {
+        if (Changes.IsChecked != true || indexing || root == null)
+        {
+            StopScan();
+            if (!indexing) FilterPaths();
+            return;
+        }
+        using var job = new CancellationTokenSource();
+        scan = job;
+        var providers = SelectedSource == null ? sources : [SelectedSource];
+        var keys = items;
+        var baseline = root;
+        Changes.Content = "Scanning… click to stop";
+        try
+        {
+            var result = await Task.Run(() =>
+            {
+                HashSet<string> paths = [];
+                foreach (var item in keys)
+                {
+                    job.Token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        string? hash = Inspector.ReadAt(baseline, item.Key).Sha256;
+                        if (hash == null || providers.Any(s => s.Contains(item.Key) && s.Lookup(item.Key).Sha256 != hash))
+                            paths.Add(item.Key);
+                    }
+                    catch (Exception ex) when (Bsa.ReadFailure(ex)) { paths.Add(item.Key); }
+                }
+                return paths;
+            });
+            if (job.IsCancellationRequested) return;
+            changed = result;
+            FilterPaths();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { if (scan == job) { StopScan(); Status.Text = "Hash scan failed"; } }
+        finally
+        {
+            if (scan == job) scan = null;
+            if (scan == null) Changes.Content = "Changes & unknowns";
+        }
+    }
+
+    private void ChangeFilter(object sender, SelectionChangedEventArgs e)
+    {
+        if (!indexing) { StopScan(); FilterPaths(); }
+    }
+
+    private void SearchPaths(object sender, TextChangedEventArgs e)
+    {
+        if (!indexing) FilterPaths();
+    }
+
+    private TextureSource? SelectedSource => Filter.SelectedIndex > 0 ? sources[Filter.SelectedIndex - 1] : null;
+
+    private void FilterPaths(string? first = null)
+    {
+        ClearPreview();
+        var source = SelectedSource;
+        var search = Search.Text.Trim().Replace('/', '\\');
+        var visible = items.Where(i => (changed == null || changed.Contains(i.Key)) && (source == null || source.Contains(i.Key)) &&
+            i.Key.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+        Count.Text = $"TEXTURES     {visible.Length:N0}";
+        Files.ItemsSource = visible;
+        var target = first == null ? visible.FirstOrDefault() :
+            visible.FirstOrDefault(i => i.Key.Equals(first.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase));
+        if (target == null)
+        {
+            TitleLabel.Text = sources.Count == 0 ? "Compare textures" : "No matching candidate path";
+            PathLabel.Text = first ?? search;
+            Status.Text = Warnings + (sources.Count == 0 ? "Drop folders, DDS files or SSE BSAs" : "Select another texture or change filters");
+        }
+        else
+        {
+            Files.SelectedItem = target;
+            Files.ScrollIntoView(target);
+        }
+    }
+
+    private void ClearPreview()
+    {
+        revision++;
+        Panes.Children.Clear();
+        images.Clear();
+        Page.Text = "";
+        Previous.IsEnabled = Next.IsEnabled = false;
     }
 
     private async void Navigate(object sender, SelectionChangedEventArgs e)
     {
+        page = 0;
         if (Files.SelectedItem is Item item) await ShowPath(item.Key);
     }
 
+    private async void Redisplay(object sender, RoutedEventArgs e)
+    {
+        if (!indexing && Files.SelectedItem is Item item) await ShowPath(item.Key);
+    }
+
+    private void PreviousPage(object sender, RoutedEventArgs e) { page--; Redisplay(sender, e); }
+    private void NextPage(object sender, RoutedEventArgs e) { page++; Redisplay(sender, e); }
+
     private async Task ShowPath(string path)
     {
-        int ticket = ++revision;
+        ClearPreview();
+        int ticket = revision;
         TitleLabel.Text = Path.GetFileName(path);
-        PathLabel.Text = path;
-        Panes.Children.Clear();
-        images.Clear();
+        int absent = sources.Count(s => !s.Contains(path) && s.Provider.Error == null);
+        PathLabel.Text = path + (absent == 0 ? "" : $"    ·    Missing in {absent}");
+        PathLabel.ToolTip = path;
         zoom = 1;
         offset = default;
         Scale.Content = "Fit";
         Status.Text = "Loading previews…";
-        var selected = sources.Take(1).Cast<TextureSource?>().Prepend(null).ToArray();
+        var alternatives = sources.Where(s => s.Contains(path) && (SelectedSource == null || SelectedSource == s)).ToArray();
+        int pages = Math.Max(1, (alternatives.Length + 1) / 2);
+        page = Math.Clamp(page, 0, pages - 1);
+        Previous.IsEnabled = page > 0;
+        Next.IsEnabled = page + 1 < pages;
+        Page.Text = $"{page + 1} / {pages}";
+        var selected = alternatives.Skip(2 * page).Take(2).Cast<TextureSource?>().Prepend(null);
+        string? baseline = null;
+        int hidden = 0;
         foreach (var source in selected)
         {
             await loader.WaitAsync();
@@ -154,12 +306,20 @@ public partial class MainWindow : Window
                 if (ticket != revision) return;
                 var preview = await Task.Run(() => Preview.Load(path, root!, source));
                 if (ticket != revision) return;
-                Draw(preview);
+                if (source == null) baseline = preview.Sample.Sha256;
+                else if (HideSame.IsChecked == true && baseline != null && baseline == preview.Sample.Sha256)
+                {
+                    hidden++;
+                    continue;
+                }
+                Draw(preview, baseline);
+                TransformImages();
             }
             catch (Exception) { if (ticket == revision) Status.Text = "Preview failed"; return; }
             finally { loader.Release(); }
         }
-        Status.Text = "Scroll to zoom    ·    Drag to pan    ·    Click the zoom value to fit";
+        Status.Text = Warnings + (hidden > 0 ? $"{hidden} identical hidden on this page" :
+            "Scroll to zoom    ·    Drag to pan    ·    Click the zoom value to fit");
     }
 
     private static Brush ColorOf(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
@@ -168,17 +328,21 @@ public partial class MainWindow : Window
         new() { Text = text, Foreground = ColorOf(color), FontSize = size, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis };
 
-    private void Draw(Preview p)
+    private void Draw(Preview p, string? baseline)
     {
         bool current = p.Provider.Id == 0;
         string color = current ? "#75E3C2" : "#B9AEFF";
         var card = new DockPanel();
         var header = new StackPanel { Margin = new(15, 12, 15, 12) };
-        header.Children.Add(Label(current ? "BASELINE" : $"ALTERNATIVE   {p.Provider.Id:00}", color, 11));
+        string comparison = baseline == null || p.Sample.Sha256 == null ? "Uncompared" :
+            baseline == p.Sample.Sha256 ? "Identical" : "Different";
+        header.Children.Add(Label(current ? "BASELINE" : $"ALTERNATIVE   {p.Provider.Id:00}    /    {p.Provider.Kind.ToUpperInvariant()}    ·    {comparison}", color, 11));
         var title = Label(current && game ? "Game Data · unknown provider" : ShortName(p.Provider.Origin), "#F0F3FA", 17);
         title.FontWeight = FontWeights.SemiBold;
-        title.ToolTip = p.Provider.Origin;
+        title.ToolTip = p.Sample.Member == null ? p.Provider.Origin : $"{p.Provider.Origin}\n{p.Sample.Member}";
         header.Children.Add(title);
+        if (p.Provider.Parent is int parent && sources[parent - 1].Contains(PathLabel.ToolTip.ToString()!))
+            title.ToolTip += $"\nLoose path also indexed in source {parent:00}.";
         DockPanel.SetDock(header, Dock.Top);
         card.Children.Add(header);
         var footer = new DockPanel { Margin = new(14, 11, 14, 11) };

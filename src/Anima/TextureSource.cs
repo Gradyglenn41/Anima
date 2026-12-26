@@ -6,16 +6,24 @@ internal sealed class TextureSource(Provider provider)
 {
     private sealed record Entry(string Name, IArchiveFile? Member = null);
     private readonly Dictionary<string, Entry?> files = new(StringComparer.OrdinalIgnoreCase);
+    private (long Size, DateTime Modified)? archiveStamp;
+
+    private static (long, DateTime) Stamp(string path)
+    {
+        var file = new FileInfo(path);
+        return (file.Length, file.LastWriteTimeUtc);
+    }
+
     public Provider Provider { get; private set; } = provider;
     public IEnumerable<string> Paths => files.Keys;
     public bool Contains(string path) => files.ContainsKey(path);
 
-    public static List<TextureSource> Index(IEnumerable<Candidate> candidates)
+    public static List<TextureSource> Index(IEnumerable<Candidate> candidates, int offset = 0)
     {
         List<TextureSource> result = [];
         foreach (var candidate in candidates)
         {
-            int id = result.Count + 1;
+            int id = offset + result.Count + 1;
             string origin = candidate.Origin;
             if (IsDds(origin))
             {
@@ -52,7 +60,7 @@ internal sealed class TextureSource(Provider provider)
             }
             // Presentation order only. A folder's archives are separate providers.
             foreach (string path in archives.Order(StringComparer.Ordinal))
-                result.Add(FromArchive(path, result.Count + 1, id));
+                result.Add(FromArchive(path, offset + result.Count + 1, id));
         }
         return result;
     }
@@ -60,7 +68,11 @@ internal sealed class TextureSource(Provider provider)
     public static TextureSource FromArchive(string file, int id, int? parent = null)
     {
         var source = new TextureSource(new(id, file, "bsa", parent));
-        source.IndexMembers(() => Bsa.Index(file));
+        source.IndexMembers(() =>
+        {
+            source.archiveStamp = Stamp(file);
+            return Bsa.Index(file);
+        });
         return source;
     }
 
@@ -125,9 +137,13 @@ internal sealed class TextureSource(Provider provider)
         try
         {
             string root = Provider.Kind == "dds" ? Path.GetDirectoryName(Provider.Origin)! : Provider.Origin;
+            if (archiveStamp != null && Stamp(root) != archiveStamp)
+                return new(id, "read-error");
             var file = entry.Member is null
                 ? Inspector.ReadAt(root, entry.Name, capture)
                 : Bsa.Read(entry.Member, capture);
+            if (archiveStamp != null && Stamp(root) != archiveStamp)
+                return new(id, "read-error");
             return new(id, file.Sha256 is null ? "read-error" : "visible", file.Size, file.Sha256,
                 CompanionWarning(path), entry.Member?.Path);
         }

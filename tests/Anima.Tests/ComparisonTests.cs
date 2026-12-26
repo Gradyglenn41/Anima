@@ -145,4 +145,20 @@ public sealed class ComparisonTests : IDisposable
         Assert.Equal(2, Run("--source", file, "--path", "../road.dds", "--base", Base));
         Assert.Equal(2, Run("--base", Base));
     }
+
+    [Fact]
+    public void ExplicitMissIsReportedSeparatelyFromUnresolvedBaseline()
+    {
+        Put(A, Road);
+        using var error = new StringWriter();
+        using var output = new StringWriter();
+        string[] args = ["compare", "--base", Base, "--source", A, "--only"];
+        Assert.Equal(0, Program.Run([.. args, "absent.dds"], output, error));
+        Assert.Contains("No matching candidate", error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        Assert.Equal(0, json.RootElement.GetProperty("textures").GetArrayLength());
+        error.GetStringBuilder().Clear();
+        Assert.Equal(0, Program.Run([.. args, Road], TextWriter.Null, error));
+        Assert.Equal("", error.ToString());
+    }
 }
