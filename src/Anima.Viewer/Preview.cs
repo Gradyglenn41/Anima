@@ -1,0 +1,63 @@
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Pfim;
+
+namespace Anima.Viewer;
+
+internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, string Detail)
+{
+    public static Preview Load(string path, string root, TextureSource? source)
+    {
+        var provider = source?.Provider ?? new Provider(0, root, "baseline");
+        byte[]? data = null;
+        Sample sample;
+        try
+        {
+            if (source is null)
+            {
+                var file = Inspector.ReadAt(root, path, bytes => data = bytes);
+                sample = new(0, file.Status, file.Size, file.Sha256);
+            }
+            else sample = source.Lookup(path, bytes => data = bytes);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            sample = new(provider.Id, "read-error");
+        }
+        if (sample.Status != "visible" || data is null)
+            return new(provider, sample, null, sample.Status switch
+            {
+                "unresolved" => "Unresolved · no visible loose file",
+                "missing" => "Missing from this source",
+                "ambiguous" => "Ambiguous member path",
+                _ => "Read failed or file exceeds 128 MiB"
+            });
+        try
+        {
+            if (data.Length < 128 || !data.AsSpan(0, 4).SequenceEqual("DDS "u8))
+                return new(provider, sample, null, "Invalid DDS header");
+            using var input = new MemoryStream(data);
+            var header = new DdsHeader(input);
+            if (header.Width is 0 or > 8192 || header.Height is 0 or > 8192 ||
+                header.Depth > 1 || header.MipMapCount > 15 || header.Caps2 != 0)
+                return new(provider, sample, null, "Unsupported dimensions or texture type");
+            using var dds = Dds.Create(data, new PfimConfig());
+            var format = dds.Format switch
+            {
+                ImageFormat.Rgba32 => PixelFormats.Bgr32,
+                ImageFormat.Rgb24 => PixelFormats.Bgr24,
+                ImageFormat.Rgb8 => PixelFormats.Gray8,
+                _ => throw new NotSupportedException()
+            };
+            var image = BitmapSource.Create(dds.Width, dds.Height, 96, 96, format, null, dds.Data, dds.Stride);
+            image.Freeze();
+            string encoding = dds.Header10?.DxgiFormat.ToString() ?? dds.Header.PixelFormat.FourCC.ToString();
+            return new(provider, sample, image, $"{dds.Width} × {dds.Height}    ·    {encoding}");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return new(provider, sample, null, "Unsupported or damaged DDS");
+        }
+    }
+}

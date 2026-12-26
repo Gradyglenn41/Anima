@@ -81,7 +81,7 @@ public static class Inspector
     }
 
     // Callers validate the root once and pass only normalized relative names.
-    internal static LooseFile ReadAt(string current, string normalized)
+    internal static LooseFile ReadAt(string current, string normalized, Action<byte[]>? capture = null)
     {
         var parts = normalized.Split('\\');
         try
@@ -93,13 +93,26 @@ public static class Inspector
             }
 
             using var stream = File.OpenRead(current);
-            var digest = SHA256.HashData(stream);
-            return new(normalized, stream.Position, Convert.ToHexString(digest));
+            return Hash(stream, normalized, stream.Length, capture);
         }
         catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
             return new(normalized, null, null);
         }
+    }
+
+    // Hash the exact buffer handed to a preview. CLI lookups still stream.
+    internal static LooseFile Hash(Stream stream, string path, long length, Action<byte[]>? capture)
+    {
+        if (capture is null)
+            return new(path, length, Convert.ToHexString(SHA256.HashData(stream)));
+        if (length > 128 * 1024 * 1024)
+            throw new IOException("Preview exceeds 128 MiB.");
+        byte[] bytes = new byte[checked((int)length)];
+        stream.ReadExactly(bytes);
+        var hash = Convert.ToHexString(SHA256.HashData(bytes));
+        capture(bytes);
+        return new(path, length, hash);
     }
 
     private static void ValidateEntry(string path, bool directory)

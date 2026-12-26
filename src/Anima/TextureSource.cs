@@ -112,7 +112,7 @@ internal sealed class TextureSource(Provider provider)
             files[key] = null;
     }
 
-    public Sample Lookup(string path)
+    public Sample Lookup(string path, Action<byte[]>? capture = null)
     {
         int id = Provider.Id;
         if (Provider.Error != null)
@@ -125,7 +125,9 @@ internal sealed class TextureSource(Provider provider)
         try
         {
             string root = Provider.Kind == "dds" ? Path.GetDirectoryName(Provider.Origin)! : Provider.Origin;
-            var file = entry.Member is null ? Inspector.ReadAt(root, entry.Name) : Bsa.Read(entry.Member);
+            var file = entry.Member is null
+                ? Inspector.ReadAt(root, entry.Name, capture)
+                : Bsa.Read(entry.Member, capture);
             return new(id, file.Sha256 is null ? "read-error" : "visible", file.Size, file.Sha256,
                 CompanionWarning(path), entry.Member?.Path);
         }
