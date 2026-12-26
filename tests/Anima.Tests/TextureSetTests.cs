@@ -108,4 +108,53 @@ public sealed class TextureSetTests : IDisposable
         row.Accept(row.Read(Base, 1));
         Assert.True(row.Stale(first));
     }
+
+    [Fact]
+    public void NormalOverrideReplacesConflictingRoleAndDefaultsStayPending()
+    {
+        var row = Group().Single();
+        var baseline = row.Read(Base, 0);
+        var pack = row.Read(Base, 1);
+        var review = new Review();
+        review.Apply([Road], pack.Source);
+        Assert.True(review.Get(Road)?.Pending);
+        Assert.Empty(review.Get(Road)!.Included());
+        review.Pick(Road, pack, baseline, 1);
+        var other = new Provider(7, "other.bsa", "bsa");
+        var member = new Sample(7, "visible", 10, "test", Member: "Textures/Roads/Rock_msn.dds");
+        review.Override(Road, Road + "_msn.dds", new("Exception", other, member));
+        review.Apply([Road], baseline.Source);
+        var maps = review.Get(Road)!.Included();
+        Assert.Equal(2, maps.Count);
+        Assert.Equal(member.Member, maps[Road + "_msn.dds"].Reviewed?.Member);
+        Assert.False(maps.ContainsKey(Road + "_n.dds"));
+        review.Move(false);
+        Assert.Equal(pack.Source, review.Get(Road)!.Included()[Road + "_n.dds"].Source);
+    }
+
+    [Fact]
+    public void CanceledReadLeavesResultsAloneAndAddingProviderDoesNotReadItsFiles()
+    {
+        var row = Group().Single();
+        Assert.Throws<OperationCanceledException>(() => row.Read(Base, 1, new CancellationToken(true)));
+        Assert.Empty(row.Results);
+        var one = TextureSource.Index([new(Pack)]);
+        var two = TextureSource.Index([new(Base)], one.Count);
+        var added = TextureSet.Group(one.Concat(two)).Single();
+        added.Accept(added.Read(Base, 1));
+        Assert.Equal([1, 2], added.Sources.Keys);
+        Assert.False(added.Results.ContainsKey(2));
+        Assert.Equal(Pack, added.Results[1].Source.Origin);
+    }
+
+    [Fact]
+    public void EqualCandidateColorsCanConflictWithoutALooseBaseline()
+    {
+        var row = TextureSet.Group(TextureSource.Index([new(Pack), new(Base)])).Single();
+        row.Accept(row.Read(root, 0));
+        row.Accept(row.Read(root, 1));
+        var second = row.Read(root, 2);
+        Assert.Null(row.Results[0].Base);
+        Assert.True(row.NormalDiffers(second));
+    }
 }

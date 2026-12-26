@@ -15,7 +15,10 @@ internal record Decision(string Action, Provider? Source = null, Sample? Reviewe
         var result = Exceptions.ToDictionary();
         if (Group != null)
             foreach (var (path, sample) in Group.Included)
+            {
+                if (Bundle.IsNormal(path) && Exceptions.Keys.Any(Bundle.IsNormal)) continue;
                 result.TryAdd(path, new(Action, Group.Source, sample, BaselineHash: Baseline?.Hash(path)));
+            }
         return result;
     }
 }
@@ -72,14 +75,17 @@ internal sealed class Review
     {
         var d = Get(key) ?? new Decision("Exceptions");
         if (map?.Source != null && Excluded(key, map.Source)) return;
-        var exceptions = map == null ? d.Exceptions.Remove(path) : d.Exceptions.SetItem(path, map);
+        var exceptions = d.Exceptions;
+        if (map != null && Bundle.IsNormal(path))
+            exceptions = exceptions.RemoveRange(exceptions.Keys.Where(Bundle.IsNormal));
+        exceptions = map == null ? exceptions.Remove(path) : exceptions.SetItem(path, map);
         Choose(key, exceptions.IsEmpty && d.Action == "Exceptions" ? null : d with { Exceptions = exceptions });
     }
 
-    public void Defer(string key)
+    public void Defer(string key, int generation)
     {
         var d = Get(key) ?? new Decision("Deferred");
-        Choose(key, d with { Action = "Deferred", Group = null, Baseline = null, Source = null, Pending = false });
+        Choose(key, d with { Action = "Deferred", Generation = generation, Group = null, Baseline = null, Source = null, Pending = false });
     }
 
     public void ToggleLock(string key)

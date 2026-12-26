@@ -24,35 +24,35 @@
     <TextBlock Name="Status" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Text="Drop a texture pack here"/>
    </DockPanel>
   </Border>
-  <Border DockPanel.Dock="Left" Width="226" Background="#151D28" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0" Padding="14">
+  <Border DockPanel.Dock="Left" Width="226" Background="#151D28" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0" Padding="12,10,5,10">
    <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Name="Sidebar">
+    <StackPanel Name="Sidebar" Margin="0,0,14,0">
      <TextBlock Text="REVIEW QUEUE" Foreground="{StaticResource Mint}" FontWeight="SemiBold" Margin="2,4,0,8"/>
      <ComboBox Name="Queue" SelectionChanged="QueueChanged"/>
-     <TextBlock Text="Search paths" Margin="2,14,0,5" Foreground="{StaticResource Muted}"/>
+     <TextBlock Text="Search paths" Margin="2,8,0,4" Foreground="{StaticResource Muted}"/>
      <TextBox Name="Search" TextChanged="ScopeChanged" Padding="8"/>
-     <TextBlock Text="Provider" Margin="2,12,0,5" Foreground="{StaticResource Muted}"/>
+     <TextBlock Text="Provider" Margin="2,8,0,4" Foreground="{StaticResource Muted}"/>
      <ComboBox Name="Filter" SelectionChanged="ScopeChanged"/>
      <TextBlock Text="Folder" Margin="2,12,0,5" Foreground="{StaticResource Muted}"/>
      <ComboBox Name="Folder" SelectionChanged="ScopeChanged" MaxDropDownHeight="340"/>
-     <Button Name="Scan" Margin="0,12,0,0" Content="Scan scope" Click="ScanScope" ToolTip="Compare all maps in this category, folder, search and provider scope"/>
-     <TextBlock Name="ScanInfo" Margin="2,6,0,6" Foreground="{StaticResource Muted}" FontSize="12"/>
-     <Separator Margin="0,5,0,10"/>
+     <Button Name="Scan" Margin="0,8,0,0" Content="Scan scope" Click="ScanScope" ToolTip="Compare all maps in this category, folder, search and provider scope"/>
+     <TextBlock Name="ScanInfo" Margin="2,4,0,2" Foreground="{StaticResource Muted}" FontSize="12"/>
+     <Separator Margin="0,4,0,6"/>
      <DockPanel Margin="2,2,2,7">
-      <TextBlock Text="Done / sets" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="11"/>
+      <TextBlock Text="Done / left" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="11"/>
       <TextBlock Text="CATEGORIES" FontWeight="SemiBold" Foreground="{StaticResource Mint}"/>
      </DockPanel>
-     <ListBox Name="Categories" Background="Transparent" BorderThickness="0" SelectionChanged="ScopeChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+     <ListBox Name="Categories" MaxHeight="242" Background="Transparent" BorderThickness="0" SelectionChanged="ScopeChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
       <ListBox.ItemTemplate>
        <DataTemplate>
-        <DockPanel Margin="0,3">
+        <DockPanel Margin="0,1">
          <TextBlock DockPanel.Dock="Right" Text="{Binding Counts}" Foreground="{StaticResource Muted}" FontSize="12" ToolTip="{Binding Remaining}"/>
          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>
-     <Separator Margin="0,12"/>
+     <Separator Margin="0,6"/>
      <CheckBox Name="Auto" Content="Auto-advance" Margin="0,0,0,4"/>
      <CheckBox Name="HideSame" Content="Collapse duplicates" Click="Redraw" IsChecked="True" Margin="0,0,0,4"/>
      <CheckBox Name="HideRejected" Content="Hide excluded" Click="Redraw"/>
@@ -83,9 +83,9 @@
     </StackPanel>
     <TextBlock Name="DecisionLabel" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"/>
    </DockPanel>
+   <UniformGrid Name="Headers" Rows="1" Margin="0,0,16,5" DockPanel.Dock="Top"/>
    <Grid>
     <DockPanel Name="Overview">
-     <UniformGrid Name="Headers" Rows="1" Margin="0,0,16,5" DockPanel.Dock="Top"/>
      <ListBox Name="Files" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
        SelectionChanged="Navigate" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
        VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.CacheLength="0.3"
@@ -107,7 +107,7 @@
       </ListBox.ItemContainerStyle>
       <ListBox.ItemTemplate>
        <DataTemplate>
-        <Grid Loaded="RowLoaded" Unloaded="RowGone" DataContextChanged="RowChanged" MouseLeftButtonDown="RowClick"/>
+        <Grid Height="202" Loaded="RowLoaded" Unloaded="RowGone" DataContextChanged="RowChanged" MouseLeftButtonDown="RowClick"/>
        </DataTemplate>
       </ListBox.ItemTemplate>
      </ListBox>

@@ -21,7 +21,7 @@ public partial class MainWindow
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
-        if (indexing || choosing || Keyboard.FocusedElement is TextBox or ComboBox) return;
+        if (indexing || choosing || Keyboard.FocusedElement is TextBox or ComboBox || e.IsRepeat && e.Key is not (Key.Up or Key.Down)) return;
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Z or Key.Y)
             History(e.Key == Key.Y);
         else if (Keyboard.Modifiers != ModifierKeys.None || Selected is not TextureSet row) return;
@@ -55,7 +55,7 @@ public partial class MainWindow
             if (d.Pending || d.Group?.Warning != null) parts.Add("Pending");
             if (d.Locked) parts.Add("Locked");
         }
-        if (parts.Count == 0) parts.Add(row.Results.Count == 0 ? "Unchecked" : "Undecided");
+        if (parts.Count == 0) parts.Add(row.Results.Count == 0 ? "Unchecked" : Identical(row) ? "Identical set" : "Undecided");
         return string.Join("    ·    ", parts);
     }
 
@@ -78,6 +78,7 @@ public partial class MainWindow
     private async void SelectBundle(TextureSet row, int id)
     {
         if (choosing || indexing || root == null || review.Get(row.Key)?.Locked == true) return;
+        if (scan != null) { Status.Text = "Wait for the scan or cancel it before selecting"; return; }
         if (id != 0 && !row.Sources.ContainsKey(id)) { Status.Text = "No provider in this column"; return; }
         Files.SelectedItem = row;
         if (!row.Results.TryGetValue(id, out var seen) || !row.Results.TryGetValue(0, out var before))
@@ -121,11 +122,12 @@ public partial class MainWindow
         if (advance && Auto.IsChecked == true && Selected == row)
         {
             int index = Files.SelectedIndex;
-            var next = Files.Items.Cast<TextureSet>().Skip(index + 1).FirstOrDefault();
+            var next = Files.Items.Cast<TextureSet>().Skip(index + 1).FirstOrDefault(Matches);
             FilterPaths(next?.Key);
             return;
         }
         UpdateCounts();
+        RefreshStats(Files.Items.Count);
         UpdateDecision();
         foreach (var grid in realized.Where(g => g.DataContext == row).ToArray()) Populate(grid);
         if (Inspect.IsVisible && Selected == row) RenderCards();
@@ -141,7 +143,7 @@ public partial class MainWindow
     private void DeferPath(object sender, RoutedEventArgs e)
     {
         if (Selected is not TextureSet row || review.Get(row.Key)?.Locked == true) return;
-        review.Defer(row.Key);
+        review.Defer(row.Key, generation);
         Changed(row, true);
     }
     private void ClearPath(object sender, RoutedEventArgs e)
@@ -175,7 +177,10 @@ public partial class MainWindow
         {
             if (!row.Sources.Values.Any(s => s.Contains(path)) &&
                 !(row.Results.GetValueOrDefault(0)?.Maps.ContainsKey(path) ?? false)) continue;
-            var map = ActionButton(TextureSource.MapRole(path), () => ShowPath(row, path));
+            string name = TextureSource.MapRole(path);
+            if (CurrentPick(path) is Provider chosen)
+                name += $"  ·  {(chosen.Id == 0 ? "Current" : ShortName(chosen.Origin))}";
+            var map = ActionButton(name, () => ShowPath(row, path));
             if (path == currentPath) map.Style = (Style)FindResource("Primary");
             map.ToolTip = path;
             Maps.Children.Add(map);
@@ -197,9 +202,21 @@ public partial class MainWindow
         var shown = new List<Bundle>();
         foreach (var preview in visiblePreviews)
         {
-            var data = row.Results[preview.Provider.Id];
-            if (HideRejected.IsChecked == true && review.Excluded(row.Key, data.Source)) continue;
-            if (HideSame.IsChecked == true && shown.Any(data.Duplicate)) continue;
+            if (!row.Results.TryGetValue(preview.Provider.Id, out var data))
+            {
+                Panes.Children.Add(Center("No provider for this set"));
+                continue;
+            }
+            if (HideRejected.IsChecked == true && review.Excluded(row.Key, data.Source))
+            {
+                Panes.Children.Add(Center("Excluded"));
+                continue;
+            }
+            if (HideSame.IsChecked == true && shown.Any(data.Duplicate))
+            {
+                Panes.Children.Add(Center("Duplicate · expand in sidebar"));
+                continue;
+            }
             shown.Add(data);
             Draw(preview, row.Results[0].Hash(currentPath));
         }
@@ -220,12 +237,12 @@ public partial class MainWindow
         var controls = new StackPanel { Margin = new(10, 0, 10, 10) };
         string note = data.Warning ?? (row.NormalDiffers(data) ? "Normal differs" : $"{data.Maps.Count} maps verified");
         var status = Label(note, data.Warning == null ? "#75E3C2" : "#FFC184");
-        status.ToolTip = string.Join("\n", data.Maps.Select(p => $"{p.Key} · {p.Value.Status}"));
+        status.ToolTip = Describe(row, data);
         controls.Children.Add(status);
         var buttons = new WrapPanel { Margin = new(0, 7, 0, 0) };
         var select = ActionButton(id == 0 ? "Keep set" : "Select set", () => SelectBundle(row, id),
             unlocked && !excluded && data.Included.Any());
-        if (review.Get(row.Key)?.Source?.Origin == provider.Origin) select.Style = (Style)FindResource("Primary");
+        if (review.Get(row.Key) is { Pending: false } d && d.Source?.Origin == provider.Origin) select.Style = (Style)FindResource("Primary");
         buttons.Children.Add(select);
         if (ShowDetails.IsChecked == true)
         {
@@ -253,8 +270,7 @@ public partial class MainWindow
     private void Defaults(TextureSource source, string path)
     {
         string folder = Path.GetDirectoryName(path) ?? "";
-        string[] parts = path.Split('\\');
-        string category = string.Join('\\', parts.Take(Math.Min(parts.Length - 1, parts[0] == "textures" ? 2 : 1)));
+        string category = Selected!.Category;
         var window = new Window
         {
             Owner = this, Width = 620, Height = 490, WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -280,14 +296,14 @@ public partial class MainWindow
         apply.Margin = new(0, 12, 0, 0);
         void RefreshList()
         {
-            var all = source.Paths.Select(TextureSource.Stem).Distinct().Where(p => scope.SelectedIndex switch
+            var all = items.Where(r => r.Sources.ContainsKey(source.Provider.Id) && (scope.SelectedIndex switch
             {
-                0 => Path.GetDirectoryName(p) == folder,
-                1 => category.Length == 0 ? Path.GetDirectoryName(p) == "" : p.StartsWith(category + "\\", StringComparison.Ordinal),
+                0 => r.Folder == folder,
+                1 => r.Category == category,
                 _ => true
-            }).ToArray();
+            })).Select(r => r.Key).ToArray();
             eligible = all.Where(p => review.Eligible(p, source.Provider)).Order(StringComparer.Ordinal).ToArray();
-            summary.Text = $"{eligible.Length:N0} pending   ·   {all.Length - eligible.Length:N0} protected   ·   Each map still needs review";
+            summary.Text = $"{eligible.Length:N0} pending   ·   {all.Length - eligible.Length:N0} protected   ·   Each set still needs review";
             apply.IsEnabled = eligible.Length > 0;
             paths.ItemsSource = eligible;
         }

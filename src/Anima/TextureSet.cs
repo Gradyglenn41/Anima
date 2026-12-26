@@ -81,9 +81,9 @@ internal sealed class TextureSet(string key)
         Results[id] = bundle;
     }
 
-    public bool NormalDiffers(Bundle other) => Results.TryGetValue(0, out var current) &&
-        current.Hash(Base) != null && current.Hash(Base) == other.Hash(Base) &&
-        current.NormalHash != null && other.NormalHash != null && current.NormalHash != other.NormalHash;
+    public bool NormalDiffers(Bundle other) => other.Hash(Base) is string color && other.NormalHash is string normal &&
+        Results.Values.Any(current => current.Source.Id != other.Source.Id && current.Hash(Base) == color &&
+            current.NormalHash is string existing && existing != normal);
 
     public bool Stale(Decision? choice)
     {

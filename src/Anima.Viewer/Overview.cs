@@ -168,7 +168,7 @@ public partial class MainWindow
                     var action = ActionButton(id == 0 ? "Keep" : "Select", () => SelectBundle(row, id),
                         valid && !review.Excluded(row.Key, data.Source) && review.Get(row.Key)?.Locked != true);
                     action.Padding = new(9, 3, 9, 3);
-                    if (review.Get(row.Key)?.Source?.Origin == data.Source.Origin)
+                    if (review.Get(row.Key) is { Pending: false } decision && decision.Source?.Origin == data.Source.Origin)
                     {
                         action.Content = "✓  Chosen";
                         action.Style = (Style)FindResource("Primary");
@@ -180,7 +180,7 @@ public partial class MainWindow
                     string caption = warning ?? (duplicate.Data != null ? "Identical" : $"{data.Maps.Count} maps");
                     if (review.Excluded(row.Key, data.Source)) caption = "Excluded";
                     var detail = Label("  " + caption, warning == null ? "#C4D0E2" : "#FFBF81", 12);
-                    detail.ToolTip = string.Join("\n", data.Maps.Select(p => $"{p.Key} · {p.Value.Status}"));
+                    detail.ToolTip = Describe(row, data);
                     bar.Children.Add(detail);
                     DockPanel.SetDock(bar, Dock.Bottom);
                     area.Children.Insert(0, bar);
@@ -188,11 +188,21 @@ public partial class MainWindow
                 finally { workers.Release(); }
             }
             badge.Text = Summary(row);
+            ScheduleStats();
             if (Selected == row) UpdateDecision();
         }
         catch (OperationCanceledException) { }
         catch (Exception) { if (!token.IsCancellationRequested) badge.Text = "Preview error · try Inspect"; }
         finally { if (grid.Tag == job) grid.Tag = null; }
+    }
+
+    private static string Describe(TextureSet row, Bundle data)
+    {
+        var lines = data.Maps.Select(pair => $"{pair.Key} · {pair.Value.Status}").ToList();
+        if (data.Source.Id != 0 && row.Results.TryGetValue(0, out var baseline))
+            foreach (string path in baseline.Maps.Keys.Except(data.Maps.Keys))
+                lines.Add($"{path} · baseline only, not included");
+        return string.Join("\n", lines);
     }
 
     private static TextBlock Center(string text)

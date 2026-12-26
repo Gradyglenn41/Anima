@@ -2,9 +2,7 @@
 
 Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. Its read-only commands inspect a loose file or compare alternatives through Mod Organizer 2 (MO2) or against a standalone asset tree.
 
-The [Phase 1C desktop viewer](docs/PHASE_1C.md) uses the [comparison engine](docs/PHASE_1B.md) in process. Compare DDS images and choose a provider for each map. Decisions last until the viewer closes. There is no project save or export yet.
-
-[Phase 1C.4](ROADMAP.md#phase-1c4) will add a multi-row overview. A single choice will keep the texture and its matching normal together, with individual map controls available for exceptions.
+The [Phase 1C.4 viewer](docs/PHASE_1C4.md) groups each base texture with matching maps from the same provider. Use Overview to compare several sets at once, then open [Inspect](docs/PHASE_1C.md) for linked detail views. Decisions last until the window closes. There is no project save or export yet.
 
 ## Build and test
 
@@ -28,9 +26,21 @@ Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Ru
 ~~~
 
 1. Choose **Set base** for the folder containing the textures tree. Drop one or more mod folders, SSE BSAs or DDS files onto the window. Confirm a relative target for each individual DDS. The viewer uses `--only` as a starting selection. Other paths stay available.
-2. Search by path or choose a provider. **Changes & unknowns** reads hashes across the current source scope. Use the arrows to page through pairs of alternatives. Scroll to zoom, drag to pan and click the zoom value to reset. Hover over source names and hashes for details.
-3. Use **Check** to read a companion within that provider. Choose a source in the sidebar to restrict map navigation to that source. Inspect and decide each map individually. **Defaults** previews pending choices before applying them.
-4. Use **Refresh** after editing or replacing inputs. Review any changed sources. Changing the baseline starts a fresh review.
+2. Start in **Needs review**. Narrow the list by category, folder, search or provider. **Scan scope** checks all sets matching those filters, including rows outside the current queue. Use it before relying on hash-based queues. Click again to cancel. Category counts show resolved and remaining sets.
+3. The left column is current. Choose **Keep** or **Select** for a whole set. A choice includes the same provider's unambiguous, readable companions. A warning or pending proposal needs attention. A mapped DDS carries no sibling information. Hover over the map count or warning to see membership and known gaps.
+4. Use **Pin** and the page arrows for large provider lists. Uncheck **Collapse duplicates** to expand equal sets. A gap never moves another provider into that column.
+5. Double-click a row or press Space for **Inspect**. Use the wheel to zoom, drag to pan and click the zoom value to fit. Open **Maps** for an individual map and **Use map** for a deliberate exception. Remove that exception to follow the set again. **Defaults** previews pending suggestions only.
+6. **Refresh** after changing inputs. Review flagged selections before trusting them. Changing the baseline starts a fresh review.
+
+| Shortcut outside text entry | Action |
+| --- | --- |
+| 1–4 | Choose the labeled column, including current on 1 |
+| Up / Down | Move between sets |
+| Space | Toggle Overview and Inspect |
+| D | Defer the set |
+| Ctrl+Z / Ctrl+Y | Undo or redo one decision |
+
+Enable **Auto-advance** to move after choosing or deferring. Otherwise the current row stays available for adjustment. Reapply a filter or scan to update queue membership. The [comparison CLI](docs/PHASE_1B.md) retains its existing per-file behavior.
 
 **Through MO2**, add the published Anima.Viewer.exe as an executable, set **Start in** to its directory and use <code>--game-root "D:\Example\Game"</code> with the actual managed game root containing Data. Launch it under the desired profile, then drop candidates. Only loose files visible to that process establish the baseline. A missing loose file remains unresolved.
 

@@ -1,6 +1,6 @@
 # Working on Anima
 
-Next is [1C.4 · Review texture sets](https://github.com/Gradyglenn41/Anima/issues/21). Read the [roadmap](ROADMAP.md#phase-1c4), [viewer results](docs/PHASE_1C.md) and [1B comparison rules](docs/PHASE_1B.md). Build on the merged WPF viewer. Effective game archive order remains open in [#4](https://github.com/Gradyglenn41/Anima/issues/4) and can proceed independently.
+See the [1C.4 results](docs/PHASE_1C4.md) and [1C.4 · Review texture sets](https://github.com/Gradyglenn41/Anima/issues/21). Read the [roadmap](ROADMAP.md#phase-1c4), [viewer results](docs/PHASE_1C.md) and [1B comparison rules](docs/PHASE_1B.md). Build on the merged WPF viewer. Effective game archive order remains open in [#4](https://github.com/Gradyglenn41/Anima/issues/4) and can proceed independently.
 
 ## Working agreement
 

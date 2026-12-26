@@ -69,6 +69,8 @@ public partial class MainWindow : Window
                 "Change baseline", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return false;
             review = new();
+            items = [];
+            previous.Clear();
         }
         root = next;
         game = isGame;
@@ -203,7 +205,8 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Status.Text = ex is ArgumentException ? ex.Message : "Index failed · check paths and refresh";
-            if (additions == null)
+            if (additions != null) OpenSelected();
+            else
             {
                 items = scope = [];
                 sources = [];
@@ -234,7 +237,14 @@ public partial class MainWindow : Window
 
     private async void ScanScope(object sender, RoutedEventArgs e)
     {
-        if (scan != null) { StopScan(); ScanInfo.Text = "Canceled · partial results"; return; }
+        if (scan != null)
+        {
+            StopScan();
+            RefreshStats(Files.Items.Count);
+            Redraw();
+            Status.Text = "Scan canceled · partial results retained";
+            return;
+        }
         if (root == null || scope.Length == 0 || indexing) return;
         using var job = new CancellationTokenSource();
         scan = job;
@@ -255,10 +265,11 @@ public partial class MainWindow : Window
                 finished += batch.Length;
             }
             FilterPaths(Selected?.Key);
+            foreach (var grid in realized.ToArray()) Populate(grid);
         }
         catch (OperationCanceledException) { }
         catch (Exception) { ScanInfo.Text = "Scan failed · refresh inputs"; }
-        finally { if (scan == job) StopScan(); }
+        finally { if (scan == job) { StopScan(); RefreshStats(Files.Items.Count); } }
     }
 
     private bool IsNew(TextureSet row) => row.Added > (review.Get(row.Key)?.Generation ?? 0);
@@ -266,7 +277,10 @@ public partial class MainWindow : Window
     private bool Done(TextureSet row)
     {
         var choice = review.Get(row.Key);
-        if (choice?.Group == null || choice.Group.Warning != null || Stale(row) || IsNew(row)) return false;
+        if (choice == null) return !IsNew(row) && row.Results.Count == row.Sources.Count + 1 &&
+            row.Results.TryGetValue(0, out var current) && !row.Changed &&
+            row.Sources.Keys.All(id => row.Results.TryGetValue(id, out var data) && data.Duplicate(current));
+        if (choice.Group == null || choice.Group.Warning != null || Stale(row) || IsNew(row)) return false;
         return row.Results.ContainsKey(0) && row.Results.Values.Any(r => r.Source.Origin == choice.Source?.Origin) &&
             choice.Exceptions.Values.All(d => row.Results.Values.Any(r => r.Source.Origin == d.Source?.Origin));
     }
@@ -276,12 +290,15 @@ public partial class MainWindow : Window
         var decision = review.Get(row.Key);
         switch (Queue.SelectedIndex)
         {
-            case 0: return !Done(row) && (decision?.Action != "Deferred" || IsNew(row) || Stale(row));
+            case 0:
+                if (IsNew(row) || Stale(row)) return true;
+                if (decision == null && Identical(row)) return false;
+                return !Done(row) && decision?.Action != "Deferred";
             case 1: return IsNew(row);
             case 3: return Stale(row);
             case 5: return decision?.Action == "Deferred";
             case 6: return decision?.Group != null || decision?.Exceptions.Count > 0;
-            case 8: return row.Results.TryGetValue(0, out var current) && current.Base == null;
+            case 8: return row.Results.TryGetValue(0, out var current) && current.Hash(row.Base) == null;
             case 9: return true;
         }
         var ids = Candidates(row);
@@ -293,8 +310,13 @@ public partial class MainWindow : Window
         if (Queue.SelectedIndex == 2)
             return results.Where(b => b.Maps.Values.All(s => s.Sha256 != null))
                 .Select(b => string.Join('|', b.Maps.Select(m => m.Key + m.Value.Sha256))).Distinct().Skip(1).Any();
-        return !Stale(row) && row.Results.TryGetValue(0, out var baseline) &&
-            results.Length == ids.Length && results.All(b => b.Duplicate(baseline));
+        return Identical(row);
+    }
+
+    private bool Identical(TextureSet row)
+    {
+        if (!row.Results.TryGetValue(0, out var baseline) || Stale(row)) return false;
+        return Candidates(row).All(id => row.Results.TryGetValue(id, out var data) && data.Duplicate(baseline));
     }
 
     private void UpdateCounts(string? active = null)
@@ -305,13 +327,15 @@ public partial class MainWindow : Window
         Category Stats(string name, IEnumerable<TextureSet> rows)
         {
             int total = rows.Count(), done = rows.Count(Done);
-            return new(name, $"{done:N0} / {total:N0}", $"{total - done:N0} remaining");
+            return new(name, $"{done:N0} / {total - done:N0}", $"{total - done:N0} remaining");
         }
         var all = Stats("All categories", items);
         var choices = items.GroupBy(r => r.Category).OrderBy(g => g.Key).Select(g => Stats(g.Key, g)).Prepend(all).ToArray();
-        Categories.ItemsSource = choices;
+        if (!Categories.Items.Cast<Category>().SequenceEqual(choices))
+            Categories.ItemsSource = choices;
         Categories.SelectedItem = choices.FirstOrDefault(c => c.Name == active) ?? all;
-        Progress.Text = $"{all.Counts} sets reviewed";
+        Categories.ScrollIntoView(Categories.SelectedItem);
+        Progress.Text = $"{items.Count(Done):N0} / {items.Length:N0} sets resolved";
         updating = saved;
     }
 
@@ -337,12 +361,10 @@ public partial class MainWindow : Window
         scope = items.Where(row => (FilterId == 0 || row.Sources.ContainsKey(FilterId)) &&
             (Categories.SelectedIndex == 0 || row.Category == category) &&
             (Folder.SelectedIndex <= 0 || row.Folder == folder || row.Folder.StartsWith(folder + "\\", StringComparison.Ordinal)) &&
-            (search.Length == 0 || row.Sources.Values.Any(s => row.Members(s).Any(p => p.Contains(search, StringComparison.OrdinalIgnoreCase))))).ToArray();
+            (search.Length == 0 || row.Key.Contains(search, StringComparison.OrdinalIgnoreCase) || Candidates(row).Any(id => row.Members(row.Sources[id]).Any(p => p.Contains(search, StringComparison.OrdinalIgnoreCase))))).ToArray();
         var visible = scope.Where(Matches).ToArray();
         Heading.Text = Queue.SelectedItem?.ToString() ?? "";
-        Count.Text = $"{visible.Length:N0} sets   ·   {category}   ·   {scope.Count(r => !Done(r)):N0} remaining in scope";
-        int scanned = scope.Count(r => r.Results.ContainsKey(0) && Candidates(r).All(r.Results.ContainsKey));
-        ScanInfo.Text = $"{scanned:N0} / {scope.Length:N0} checked";
+        RefreshStats(visible.Length);
         UpdateHeaders();
         updating = true;
         Files.SelectedItem = null;
@@ -358,6 +380,31 @@ public partial class MainWindow : Window
             pick == null ? "No matches · scan this scope or change filters" :
             "1–4  Select column     ↑ ↓  Move     Space  Inspect     D  Defer     Ctrl+Z / Y  Undo / Redo";
         OpenSelected();
+    }
+
+    private void RefreshStats(int count)
+    {
+        string category = (Categories.SelectedItem as Category)?.Name ?? "All categories";
+        string units = count == 1 ? "set" : "sets";
+        Count.Text = $"{count:N0} {units}   ·   {category}   ·   {scope.Count(r => !Done(r)):N0} remaining in scope";
+        if (scan != null) return;
+        int scanned = scope.Count(r => r.Results.ContainsKey(0) && (FilterId == 0
+            ? r.Results.Count == r.Sources.Count + 1 : r.Results.ContainsKey(FilterId)));
+        ScanInfo.Text = $"{scanned:N0} / {scope.Length:N0} checked";
+    }
+
+    private bool statsPending;
+    private async void ScheduleStats()
+    {
+        if (statsPending) return;
+        statsPending = true;
+        await Task.Delay(180);
+        statsPending = false;
+        if (!indexing && !updating && scan == null)
+        {
+            RefreshStats(Files.Items.Count);
+            UpdateCounts();
+        }
     }
 
     private int[] Columns()
@@ -441,6 +488,7 @@ public partial class MainWindow : Window
         Inspect.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
         Mode.Content = inspect ? "Overview  ·  Space" : "Inspect  ·  Space";
         OpenSelected();
+        if (!inspect) Redraw();
     }
 
     private async void ShowPath(TextureSet row, string path)
@@ -464,8 +512,12 @@ public partial class MainWindow : Window
             try
             {
                 if (ticket != revision) return;
-                if (id != 0 && !row.Sources.ContainsKey(id)) continue;
-                var result = await Task.Run(() => row.Read(baseRoot, id));
+                if (source != null && !row.Sources.ContainsKey(id))
+                {
+                    visiblePreviews.Add(new(source.Provider, new(id, "missing"), null, "No provider for this set"));
+                    continue;
+                }
+                var result = row.Results.GetValueOrDefault(id) ?? await Task.Run(() => row.Read(baseRoot, id));
                 if (ticket != revision) return;
                 Accept(row, result);
                 var preview = await Task.Run(() => Preview.Load(path, baseRoot, source));
@@ -477,6 +529,7 @@ public partial class MainWindow : Window
             finally { loader.Release(); }
         }
         RenderCards();
+        ScheduleStats();
     }
 
     private static Brush ColorOf(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
