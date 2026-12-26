@@ -4,6 +4,8 @@ Anima is a Windows toolkit in development for comparing Skyrim Special Edition t
 
 The [Phase 1C desktop viewer](docs/PHASE_1C.md) uses the [comparison engine](docs/PHASE_1B.md) in process. Compare DDS images and choose a provider for each map. Decisions last until the viewer closes. There is no project save or export yet.
 
+[Phase 1C.4](ROADMAP.md#phase-1c4) will add a multi-row overview. A single choice will keep the texture and its matching normal together, with individual map controls available for exceptions.
+
 ## Build and test
 
 Use Windows x64 and the .NET 10 SDK. Run these commands from the repository root.

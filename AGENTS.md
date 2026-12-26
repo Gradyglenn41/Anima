@@ -1,12 +1,12 @@
 # Working on Anima
 
-Start with the [roadmap](ROADMAP.md#phase-1c), [issue #5](https://github.com/Gradyglenn41/Anima/issues/5) and [1B results](docs/PHASE_1B.md). See the [Phase 1C viewer results](docs/PHASE_1C.md) for current coverage. The CLI already handles folders, mapped DDS files and SSE BSA candidates. Effective game archive order remains open in [#4](https://github.com/Gradyglenn41/Anima/issues/4) and can proceed independently.
+Next is [1C.4 · Review texture sets](https://github.com/Gradyglenn41/Anima/issues/21). Read the [roadmap](ROADMAP.md#phase-1c4), [viewer results](docs/PHASE_1C.md) and [1B comparison rules](docs/PHASE_1B.md). Build on the merged WPF viewer. Effective game archive order remains open in [#4](https://github.com/Gradyglenn41/Anima/issues/4) and can proceed independently.
 
 ## Working agreement
 
 - Start from current `main` on a short-lived branch. Check `git status` first and preserve unrelated work. Keep each PR focused on one useful result. Link the issue and summarize what changed, what was tested and what is still uncertain.
 - Prefer a working comparison over infrastructure. Add projects, dependencies, caches and automation when a measured need justifies them. Use C# and .NET 10 on Windows x64, with WPF for the viewer.
-- Anima is [GPL-3.0-only](README.md#license). Retain Mutagen for SSE BSA reads. Check license compatibility, revision, dependencies and notices before adding a DDS decoder or other library. Follow the [distribution checklist](ROADMAP.md#distribution) before shipping.
+- Anima is [GPL-3.0-only](README.md#license). Reuse Mutagen for SSE BSAs and Pfim for DDS previews. Check license compatibility, revision, dependencies and notices before adding or updating libraries. Follow the [distribution checklist](ROADMAP.md#distribution) before shipping.
 - Keep `main` usable. Submit work for review and merge when the owner has authorized the merge and the relevant checks pass. Treat a successful merge and permission to deploy to someone's game as separate decisions.
 
 ## Public repository, private inputs
@@ -18,12 +18,14 @@ Start with the [roadmap](ROADMAP.md#phase-1c), [issue #5](https://github.com/Gra
 
 When a private assignment authorizes visual delivery, use only its verified owner-only phase folder for reviewed comparison PNGs. Keep raw evidence local and keep private links and folder IDs out of GitHub. The command-line checks need no screenshots.
 
-## Phase 1C
+## Phase 1C.4
 
-- Start with a real road DDS in a pinned baseline and one alternative. Add more candidates without rebuilding the entire comparison on every click. Reuse the 1B lookup in-process. Index each source once per session, refresh changed sources and load selected maps on demand. Keep the window responsive and discard stale preview results.
-- Preserve `inspect`, `compare`, JSON and exit codes. Report an explicit filter with no candidate match clearly. Test this separately from an unresolved baseline. A visible game loose file is usable even when its provider is unknown. Never infer an active archive winner or a new asset from a loose miss.
-- Keep source identity, archive member, normalized path and hash tied to the bytes shown. Group equal content only for display. Treat filename matches as hints. Check companions within the selected source and distinguish unchecked, missing, unreadable, ambiguous and verified reads.
-- Follow the [viewer checks](ROADMAP.md#phase-1c). Keep decisions in memory. Preserve explicit choices when previewing bulk changes. Leave persistence and loose builds to [#6](https://github.com/Gradyglenn41/Anima/issues/6).
+- **Select a set in one action.** Show the base texture in Overview. Keep matching normals and other unambiguous companions attached to the same provider. Collapse map controls until the user opens Inspect or a warning needs attention. Never require a separate click for a healthy normal.
+- Group by normalized relative directory and stem using the existing map roles. Names are hints. Preserve standalone maps, uncertain matches and explicit per-map exceptions. Never silently borrow from another source, including a loose file beside a BSA. A mapped single file gives no information about its siblings.
+- Record each included map's normalized path, provider, archive member if packed and digest. A set pick is one undoable action. Respect locks, exclusions and explicit exceptions. Leave unchecked or conflicting choices pending. Verify all relevant maps before hiding an identical set. Flag normal-only differences on the set row.
+- Reuse the existing linked viewer as Inspect. Preserve search, folder, source filters, scan scope, row and scroll position across view and map changes. Keep the MO2-visible or standalone baseline pinned and provider columns stable. Keep missing cells in place.
+- Limit scans to the requested scope. Reuse candidate indexes, virtualize rows, bound thumbnail memory and ignore stale loads after navigation or refresh. Run the [large-library checks](ROADMAP.md#phase-1c4) before considering more infrastructure.
+- Keep decisions in memory and defaults pending. Leave project saving, bulk approval and loose builds to [#6](https://github.com/Gradyglenn41/Anima/issues/6). Preserve `inspect`, `compare`, their JSON and exit codes. A game loose miss stays unresolved.
 - Prefer Release. Keep the CET opt-out confined to the separate `MO2` configuration and publish directory for affected setups. Verify the actual viewer host in isolated MO2. Retest Release after MO2 or USVFS upgrades. Never change system-wide protection. See the [Windows findings](docs/PHASE_1A.md).
 - Record focused automated tests and isolated Windows results separately. Describe any missing coverage. Use synthetic inputs for public examples and keep private comparisons out of GitHub.
 
