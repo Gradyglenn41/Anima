@@ -2,7 +2,7 @@
 
 Anima is a planned Windows toolkit for comparing Skyrim Special Edition textures and managing NPC appearance. Its first goal is to let you compare what Skyrim uses today with a mod you have not installed.
 
-**Project status** · The repository foundation is in place. [Phase 0B](https://github.com/Gradyglenn41/Anima/issues/2) tests existing viewers and archive readers on Windows. There is no installable Anima build yet.
+**Project status** · The [Windows trial results](docs/PHASE_0B.md) recommend using existing viewers and verifying the current loose texture first. There is no installable Anima build yet.
 
 ## The first workflow
 

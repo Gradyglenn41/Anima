@@ -4,7 +4,7 @@
 
 Can we use existing tools to compare today's texture against a dropped alternative, then export the selected loose files reliably? Test two viewers and one existing Skyrim SE archive reader. Use the same samples for both workspaces where practical.
 
-**Starting point.** Only the source review below is complete. The Windows trials are pending. Do not implement Anima, fork a tool, pack BSAs, create a loader plugin or modify an MO2 setup during 0B.
+**[Windows results and remaining checks](PHASE_0B.md)** · The following procedure documents the trial for future repeats. Do not implement Anima, fork a tool, pack BSAs, create a loader plugin or modify an MO2 setup during 0B.
 
 ## Starting evidence
 

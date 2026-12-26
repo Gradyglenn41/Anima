@@ -7,7 +7,7 @@ The first release should answer one question quickly. **Do I prefer this texture
 | Phase | Outcome | Status |
 | --- | --- | --- |
 | [0A](https://github.com/Gradyglenn41/Anima/issues/1) | Public repository, contributor instructions, offline checks, CI and a Windows trial plan | Foundation |
-| [0B](https://github.com/Gradyglenn41/Anima/issues/2) | Test NIFDiff, TextureCompare and selective BSA reads. Recommend what to reuse. | Next |
+| [0B](https://github.com/Gradyglenn41/Anima/issues/2) | Test NIFDiff, TextureCompare and selective BSA reads. Recommend what to reuse. | [Findings for review](docs/PHASE_0B.md) |
 | [1A](https://github.com/Gradyglenn41/Anima/issues/3) | Launch from MO2 and look up a known loose file. Support an explicit standalone base. | Prototype |
 | [1B](https://github.com/Gradyglenn41/Anima/issues/4) | Drop folders, individual DDS files and SSE BSAs. Match candidates against the current baseline. | Prototype |
 | [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side, filter duplicates and choose replacements in bulk or individually. | Prototype |
