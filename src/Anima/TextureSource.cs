@@ -1,0 +1,150 @@
+using Mutagen.Bethesda.Archives;
+
+namespace Anima;
+
+internal sealed class TextureSource(Provider provider)
+{
+    private sealed record Entry(string Name, IArchiveFile? Member = null);
+    private readonly Dictionary<string, Entry?> files = new(StringComparer.OrdinalIgnoreCase);
+    public Provider Provider { get; private set; } = provider;
+    public IEnumerable<string> Paths => files.Keys;
+    public bool Contains(string path) => files.ContainsKey(path);
+
+    public static List<TextureSource> Index(IEnumerable<Candidate> candidates)
+    {
+        List<TextureSource> result = [];
+        foreach (var candidate in candidates)
+        {
+            int id = result.Count + 1;
+            string origin = candidate.Origin;
+            if (IsDds(origin))
+            {
+                string file = Inspector.RegularFile(origin);
+                if (candidate.Relative is not string relative || !IsDds(relative))
+                    throw new ArgumentException("Supply --path with a relative DDS name after the file.");
+                var single = new TextureSource(new(id, file, "dds"));
+                single.Add(relative, new(Path.GetFileName(file)));
+                result.Add(single);
+                continue;
+            }
+
+            if (candidate.Relative != null)
+                throw new ArgumentException("Only individual DDS inputs accept --path.");
+            if (IsBsa(origin))
+            {
+                result.Add(FromArchive(Inspector.RegularFile(origin), id));
+                continue;
+            }
+
+            string root = Inspector.Root(origin);
+            var folder = new TextureSource(new(id, root, "folder"));
+            result.Add(folder);
+            List<string> archives = [];
+            foreach (string path in Discover(root))
+            {
+                if (IsBsa(path))
+                    archives.Add(path);
+                else
+                {
+                    string relative = Path.GetRelativePath(root, path);
+                    folder.Add(relative, new(relative));
+                }
+            }
+            // Presentation order only. A folder's archives are separate providers.
+            foreach (string path in archives.Order(StringComparer.Ordinal))
+                result.Add(FromArchive(path, result.Count + 1, id));
+        }
+        return result;
+    }
+
+    public static TextureSource FromArchive(string file, int id, int? parent = null)
+    {
+        var source = new TextureSource(new(id, file, "bsa", parent));
+        source.IndexMembers(() => Bsa.Index(file));
+        return source;
+    }
+
+    internal void IndexMembers(Func<IEnumerable<IArchiveFile>> members)
+    {
+        try
+        {
+            foreach (var member in members())
+            {
+                string name = member.Path;
+                if (string.IsNullOrWhiteSpace(name) || name.Contains('\uFFFD'))
+                    throw new InvalidDataException("Unreadable member name.");
+                if (IsDds(name))
+                    Add(name, new(name, member));
+            }
+        }
+        catch (Exception e) when (Bsa.ReadFailure(e))
+        {
+            files.Clear();
+            Provider = Provider with { Error = "archive-index-error" };
+        }
+    }
+
+    internal static bool IsDds(string path) => path.EndsWith(".dds", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsBsa(string path) => path.EndsWith(".bsa", StringComparison.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> Discover(string directory)
+    {
+        var pending = new Stack<DirectoryInfo>();
+        pending.Push(new(directory));
+        while (pending.TryPop(out var folder))
+        {
+            foreach (var entry in folder.EnumerateFileSystemInfos())
+            {
+                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    throw new ArgumentException("Candidate contains a link or junction.");
+                if (entry is DirectoryInfo subfolder)
+                    pending.Push(subfolder);
+                else if (IsDds(entry.Name) || IsBsa(entry.Name))
+                    yield return entry.FullName;
+            }
+        }
+    }
+
+    private void Add(string relative, Entry entry)
+    {
+        string key = Inspector.Normalize(relative).ToLowerInvariant();
+        if (!files.TryAdd(key, entry))
+            files[key] = null;
+    }
+
+    public Sample Lookup(string path)
+    {
+        int id = Provider.Id;
+        if (Provider.Error != null)
+            return new(id, "read-error");
+        if (!files.TryGetValue(path, out var entry))
+            return new(id, "missing");
+        if (entry is null)
+            return new(id, "ambiguous");
+
+        try
+        {
+            string root = Provider.Kind == "dds" ? Path.GetDirectoryName(Provider.Origin)! : Provider.Origin;
+            var file = entry.Member is null ? Inspector.ReadAt(root, entry.Name) : Bsa.Read(entry.Member);
+            return new(id, file.Sha256 is null ? "read-error" : "visible", file.Size, file.Sha256,
+                CompanionWarning(path), entry.Member?.Path);
+        }
+        catch (Exception e) when (Bsa.ReadFailure(e))
+        {
+            return new(id, "read-error");
+        }
+    }
+
+    private string? CompanionWarning(string path)
+    {
+        string stem = path[..^4];
+        if (Comparison.Role(path) != "base")
+            return files.ContainsKey(stem[..stem.LastIndexOf('_')] + ".dds") ? null : "missing-base";
+
+        bool normal = files.TryGetValue(stem + "_n.dds", out var n);
+        bool model = files.TryGetValue(stem + "_msn.dds", out var msn);
+        if (!normal && !model)
+            return "missing-normal";
+        return (normal && model) || (n is null && msn is null) ? "ambiguous-normal" : null;
+    }
+}

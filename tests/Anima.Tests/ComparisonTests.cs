@@ -107,6 +107,34 @@ public sealed class ComparisonTests : IDisposable
     }
 
     [Fact]
+    public void BrokenArchiveDoesNotPreventLooseComparison()
+    {
+        Put(Base, Road);
+        Put(A, Road);
+        Put(A, "nested/invalid.bsa", "invalid");
+        var report = Comparison.Compare(Base, false, [new(A)]);
+        Assert.True(report.HasErrors);
+        Assert.Equal(1, report.Sources[1].Parent);
+        Assert.Equal("archive-index-error", report.Sources[1].Error);
+        Assert.Equal("identical", report.Textures[0].Candidates[0].Status);
+        Assert.Equal("read-error", report.Textures[0].Candidates[1].Status);
+    }
+
+    [Fact]
+    public void LooseBaselineWinsWithoutIndexingAndOnlyFilterNormalizes()
+    {
+        Put(Base, Road);
+        Put(Base, "broken.bsa", "invalid");
+        Put(A, Road);
+        Put(A, "extra.dds");
+        var report = Comparison.Compare(Base, false, [new(A)], "Textures/ROAD.DDS", ["broken.bsa"]);
+        Assert.False(report.HasErrors);
+        Assert.Equal("identical", Assert.Single(report.Textures).Candidates[0].Status);
+        Assert.Throws<ArgumentException>(() => Comparison.Compare(Base, false, [new(A)], Road, ["../escape.bsa"]));
+        Assert.Throws<ArgumentException>(() => Comparison.Compare(Base, true, [new(A)], Road, ["broken.bsa"]));
+    }
+
+    [Fact]
     public void RejectsMissingMappingsAndInvalidOptions()
     {
         string file = Put(A, Road);

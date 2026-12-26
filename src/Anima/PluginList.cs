@@ -6,6 +6,13 @@ public record PluginList(string Status, string[] Enabled, string? EncodingName =
 {
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
 
+    internal static PluginList Visible()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return local.Length == 0 ? new("unavailable", []) :
+            Read(Path.Combine(local, "Skyrim Special Edition", "plugins.txt"));
+    }
+
     // MO2's Creation game plugin uses the system encoding on Windows.
     // Code page zero here means the Windows ACP, not .NET's UTF-8 default.
     public static PluginList Read(string path)

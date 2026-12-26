@@ -64,6 +64,22 @@ public static class Inspector
         return current;
     }
 
+    internal static string RegularFile(string path)
+    {
+        string full = Path.GetFullPath(path);
+        string parent = Root(Path.GetDirectoryName(full) ?? throw new ArgumentException("Expected a file."));
+        string name = Normalize(Path.GetFileName(full));
+        try
+        {
+            ValidateEntry(Path.Combine(parent, name), directory: false);
+        }
+        catch (FileNotFoundException e)
+        {
+            throw new ArgumentException("Input file does not exist.", e);
+        }
+        return full;
+    }
+
     // Callers validate the root once and pass only normalized relative names.
     internal static LooseFile ReadAt(string current, string normalized)
     {

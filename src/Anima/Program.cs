@@ -43,7 +43,7 @@ public static class Program
 
             bool game = mode == "--game-root";
             var file = Inspector.Inspect(root, path, game);
-            var plugins = game ? ReadPlugins() : new PluginList("not-applicable", []);
+            var plugins = game ? PluginList.Visible() : new PluginList("not-applicable", []);
             output.WriteLine(JsonSerializer.Serialize(new
             {
                 mode = game ? "game-root" : "base",
@@ -65,13 +65,17 @@ public static class Program
     }
 
     private const string CompareUsage =
-        "Anima.exe compare (--game-root <game> | --base <root>) --source <folder|file.dds> [--path <relative>] ... [--pause]";
+        "Anima.exe compare (--game-root <game> [--game-ini <ini>] | --base <root> [--base-archive <relative.bsa>] ...) " +
+        "--source <folder|file.dds|file.bsa> [--path <relative>] ... [--only <relative.dds>] [--pause]";
 
     private static int Compare(string[] args, TextWriter output)
     {
         string? root = null;
         bool game = false;
         List<Candidate> sources = [];
+        List<string> archives = [];
+        string? only = null;
+        string? ini = null;
         for (int i = 1; i < args.Length; i += 2)
         {
             if (i + 1 == args.Length || args[i + 1].StartsWith("--") || string.IsNullOrWhiteSpace(args[i + 1]))
@@ -86,6 +90,15 @@ public static class Program
                 case "--source":
                     sources.Add(new(value));
                     break;
+                case "--base-archive":
+                    archives.Add(value);
+                    break;
+                case "--game-ini" when ini is null:
+                    ini = value;
+                    break;
+                case "--only" when only is null:
+                    only = value;
+                    break;
                 case "--path" when i >= 3 && args[i - 2] == "--source":
                     sources[^1] = sources[^1] with { Relative = value };
                     break;
@@ -95,15 +108,8 @@ public static class Program
         }
         if (root is null || sources.Count == 0)
             throw new ArgumentException(CompareUsage);
-        var report = Comparison.Compare(root, game, sources);
+        var report = Comparison.Compare(root, game, sources, only, archives, ini);
         output.WriteLine(JsonSerializer.Serialize(report, JsonSerializerOptions.Web));
         return report.HasErrors ? 3 : 0;
-    }
-
-    private static PluginList ReadPlugins()
-    {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return local.Length == 0 ? new("unavailable", []) :
-            PluginList.Read(Path.Combine(local, "Skyrim Special Edition", "plugins.txt"));
     }
 }

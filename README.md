@@ -30,7 +30,7 @@ Replace the sample directories and path with your own. The base contains the ass
 | 2 | Invalid arguments, root or path |
 | 3 | Read failure, for example a locked file |
 
-Successful and unresolved inspections print one JSON object to stdout. Errors go to stderr. Provider and profile stay unknown. Matching bytes do not identify a mod. Game mode also reports explicitly enabled entries in the process-visible Skyrim Special Edition plugins.txt in Local AppData. This list is partial, may belong to another setup outside MO2 and may be unavailable. Standalone mode skips it. Keep output private.
+Successful and unresolved inspections print one JSON object to stdout. Errors go to stderr. Provider and profile stay unknown. Matching bytes do not identify a mod. Game mode also reports explicitly enabled entries in the process-visible Skyrim Special Edition plugins.txt in Local AppData. This list is partial, may belong to another setup outside MO2 and may be unavailable. If BOM-less UTF-8 and the Windows code page disagree, the UTF-8 reading is tentative and marked `uncertain`. Standalone mode skips the list. Keep output private.
 
 ## Compare alternatives
 
@@ -44,6 +44,20 @@ Supply the directory containing the asset tree for each pack. For a single DDS, 
 JSON lists the baseline first, then numbered providers in input order. IDs refer to that run only. Rows are sorted by lowercase relative path. Each present file has a size and SHA-256. Equal content keeps separate source IDs. Missing candidates, unresolved baselines, uncompared alternatives and read errors have distinct statuses. A candidate normal is checked only within its source. The suffix hints are advisory and cannot prove material membership.
 
 Exit 0 means the comparison ran, including differences and unresolved rows. Exit 2 means invalid input. Exit 3 indicates a read failure or collision. Check partial JSON for affected rows when available. Output includes local paths and should stay private.
+
+### Compare Skyrim SE archives
+
+~~~powershell
+.\artifacts\release\Anima.exe compare --base ".\Base" --source ".\Pack.bsa" --only "textures\test\road.dds"
+.\artifacts\release\Anima.exe compare --base ".\Base" --base-archive "A.bsa" --base-archive "B.bsa" --source ".\Pack"
+.\artifacts\release\Anima.exe compare --game-root ".\Game" --game-ini ".\Profile\Skyrim.ini" --source ".\Pack"
+~~~
+
+- **Alternatives.** Supply a BSA directly or inside a folder. Each archive has its own source ID and each result retains the member path. A folder's loose match is identified by `shadowedBy`. Use `--only` to restrict results to one candidate path. Otherwise all candidate DDS paths are requested. Indexing reads names and comparison streams selected bytes without extracting to disk.
+- **Standalone baseline.** Supply BSA names relative to the base in increasing priority. A loose file wins, then the last listed archive containing the member. Unlisted archives are ignored. This models an explicitly selected stack.
+- **Game baseline.** Use `--game-ini` with a known effective settings file to discover possible archive matches. The report separates INI, implicit and enabled-plugin evidence. Negative IDs refer to indexed baseline archives. Anima cannot verify the entire active order yet. A loose miss remains `unresolved` even with matching archives.
+
+See [Windows comparison results, sample JSON and distribution considerations](docs/PHASE_1B.md).
 
 ## Run through MO2
 

@@ -1,51 +1,113 @@
 namespace Anima;
 
 public record Candidate(string Origin, string? Relative = null);
-public record Provider(int Id, string Origin, string Kind);
+public record Provider(int Id, string Origin, string Kind, int? Parent = null, string? Error = null);
 public record Sample(int Id, string Status, long? Size = null, string? Sha256 = null,
-    string? Warning = null);
-public record TextureRow(string Path, string Role, Sample Baseline, Sample[] Candidates);
-public record Report(Provider Baseline, Provider[] Sources, TextureRow[] Textures)
+    string? Warning = null, string? Member = null, int? ShadowedBy = null);
+public record TextureRow(string Path, string Role, Sample Baseline, Sample[] Candidates, int[] PossibleArchives);
+public record Report(Provider Baseline, Provider[] Sources, TextureRow[] Textures, Provider[] BaseArchives,
+    GameArchiveEvidence? GameEvidence)
 {
-    public bool HasErrors => Textures.Any(row => row.Baseline.Status == "read-error" ||
-        row.Candidates.Any(c => c.Status is "read-error" or "ambiguous"));
+    public bool HasErrors => Sources.Concat(BaseArchives).Any(s => s.Error != null) ||
+        Textures.Any(row => Failed(row.Baseline) || row.Candidates.Any(Failed));
+
+    private static bool Failed(Sample sample) => sample.Status is "read-error" or "ambiguous";
 }
 
 public static class Comparison
 {
-    public static Report Compare(string root, bool game, IReadOnlyList<Candidate> candidates)
+    public static Report Compare(string root, bool game, IReadOnlyList<Candidate> candidates,
+        string? only = null, IReadOnlyList<string>? baseArchives = null, string? gameIni = null)
     {
         if (candidates.Count == 0)
             throw new ArgumentException("Supply at least one candidate.");
+        if (game && baseArchives is { Count: > 0 })
+            throw new ArgumentException("Explicit archive order is only for standalone comparisons.");
+        if (!game && gameIni != null)
+            throw new ArgumentException("--game-ini requires --game-root.");
+        if (only != null && !TextureSource.IsDds(only))
+            throw new ArgumentException("Expected a relative DDS path for --only.");
+
         string baseline = Inspector.Root(root, game);
-        var sources = candidates.Select((c, i) => Source.Index(c, i + 1)).ToArray();
-        var paths = sources.SelectMany(s => s.Files.Keys).Distinct(StringComparer.OrdinalIgnoreCase)
+        string? filter = only is null ? null : Inspector.Normalize(only).ToLowerInvariant();
+        var sources = TextureSource.Index(candidates);
+        var paths = sources.SelectMany(s => s.Paths).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(path => filter is null || StringComparer.OrdinalIgnoreCase.Equals(path, filter))
             .Order(StringComparer.Ordinal);
+
+        var evidence = gameIni is null ? null :
+            GameArchiveEvidence.Discover(baseline, gameIni, PluginList.Visible());
+        var archivePaths = (evidence?.Names() ?? baseArchives ?? []).Select(name =>
+        {
+            if (!TextureSource.IsBsa(name))
+                throw new ArgumentException("Expected a BSA relative to the standalone root.");
+            return Inspector.RegularFile(Path.Combine(baseline, Inspector.Normalize(name)));
+        }).ToArray();
+        // Validate all supplied paths now, but only index after a loose miss.
+        var archives = new Lazy<TextureSource[]>(() => archivePaths
+            .Select((file, i) => TextureSource.FromArchive(file, -1 - i)).ToArray());
+
         List<TextureRow> rows = [];
         foreach (string path in paths)
         {
-            var current = Read(0, () => Inspector.ReadAt(baseline, path));
-            var alternatives = sources.Select(s => s.Compare(path, current)).ToArray();
-            rows.Add(new(path, Role(path), current, alternatives));
+            var current = LookupBaseline(baseline, path, game, archives);
+            int[] possible = evidence != null && current.Status == "unresolved"
+                ? archives.Value.Where(s => s.Contains(path)).Select(s => s.Provider.Id).ToArray()
+                : [];
+            Sample[] alternatives = new Sample[sources.Count];
+            foreach (var source in sources)
+            {
+                Sample sample = source.Lookup(path);
+                if (sample.Sha256 != null)
+                {
+                    string status = current.Sha256 is null ? "uncompared" :
+                        sample.Sha256 == current.Sha256 ? "identical" : "different";
+                    sample = sample with { Status = status };
+                    if (source.Provider.Parent is int folder && alternatives[folder - 1].Sha256 != null)
+                        sample = sample with { ShadowedBy = folder };
+                }
+                alternatives[sample.Id - 1] = sample;
+            }
+            rows.Add(new(path, Role(path), current, alternatives, possible));
         }
         return new(new(0, baseline, game ? "game-data" : "base"),
-            sources.Select(s => s.Provider).ToArray(), rows.ToArray());
+            sources.Select(s => s.Provider).ToArray(), rows.ToArray(),
+            archives.IsValueCreated ? archives.Value.Select(s => s.Provider).ToArray() : [], evidence);
     }
 
-    private static Sample Read(int id, Func<LooseFile> lookup)
+    private static Sample LookupBaseline(string root, string path, bool game, Lazy<TextureSource[]> stack)
     {
         try
         {
-            LooseFile file = lookup();
-            return new(id, file.Status, file.Size, file.Sha256);
+            var file = Inspector.ReadAt(root, path);
+            if (file.Sha256 != null)
+                return new(0, "visible", file.Size, file.Sha256);
+            if (game)
+                return new(0, "unresolved");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new(id, "read-error");
+            return new(0, "read-error");
         }
+
+        // Only the user-declared standalone stack is ordered. Never fall
+        // through an unreadable higher priority source to a lower one.
+        var archives = stack.Value;
+        return LookupStack(path, archives);
     }
 
-    private static string Role(string path)
+    internal static Sample LookupStack(string path, IReadOnlyList<TextureSource> archives)
+    {
+        for (int i = archives.Count - 1; i >= 0; i--)
+        {
+            var result = archives[i].Lookup(path);
+            if (result.Status != "missing")
+                return result;
+        }
+        return new(0, "unresolved");
+    }
+
+    internal static string Role(string path)
     {
         string stem = Path.GetFileNameWithoutExtension(path);
         int suffix = stem.LastIndexOf('_');
@@ -60,94 +122,5 @@ public static class Comparison
             "p" => "parallax",
             _ => "base"
         };
-    }
-
-    private sealed class Source(Provider provider, string root)
-    {
-        public Provider Provider => provider;
-        public Dictionary<string, string?> Files { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-        public static Source Index(Candidate candidate, int id)
-        {
-            if (string.IsNullOrWhiteSpace(candidate.Origin))
-                throw new ArgumentException("Empty source.");
-            if (!IsDds(candidate.Origin))
-            {
-                if (candidate.Relative != null)
-                    throw new ArgumentException("Only individual DDS inputs accept --path.");
-                string directory = Inspector.Root(candidate.Origin);
-                var source = new Source(new(id, directory, "folder"), directory);
-                source.Scan(directory);
-                return source;
-            }
-
-            string file = Path.GetFullPath(candidate.Origin);
-            string parent = Inspector.Root(Path.GetDirectoryName(file)!);
-            string name = Inspector.Normalize(Path.GetFileName(file));
-            if (!File.Exists(file) || File.GetAttributes(file).HasFlag(FileAttributes.ReparsePoint))
-                throw new ArgumentException("Expected a regular DDS file.");
-            var single = new Source(new(id, file, "dds"), parent);
-            string relative = candidate.Relative ??
-                throw new ArgumentException("Supply --path after each individual DDS.");
-            if (!IsDds(relative))
-                throw new ArgumentException("Expected a relative DDS name.");
-            single.Add(relative, name);
-            return single;
-        }
-
-        private static bool IsDds(string path) =>
-            Path.GetExtension(path).Equals(".dds", StringComparison.OrdinalIgnoreCase);
-
-        private void Scan(string directory)
-        {
-            foreach (var entry in new DirectoryInfo(directory).EnumerateFileSystemInfos())
-            {
-                if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                    throw new ArgumentException("Candidate contains a link or junction.");
-                if (entry is DirectoryInfo)
-                    Scan(entry.FullName);
-                else if (IsDds(entry.Name))
-                {
-                    var path = Path.GetRelativePath(root, entry.FullName);
-                    Add(path, path);
-                }
-            }
-        }
-
-        private void Add(string relative, string physical)
-        {
-            string key = Inspector.Normalize(relative).ToLowerInvariant();
-            if (!Files.TryAdd(key, physical))
-                Files[key] = null;
-        }
-
-        public Sample Compare(string path, Sample baseline)
-        {
-            if (!Files.TryGetValue(path, out string? name))
-                return new(provider.Id, "missing");
-            if (name is null)
-                return new(provider.Id, "ambiguous");
-
-            Sample sample = Read(provider.Id, () => Inspector.ReadAt(root, name));
-            if (sample.Sha256 is null)
-                return new(provider.Id, "read-error");
-
-            string status = baseline.Sha256 is null ? "uncompared" :
-                sample.Sha256 == baseline.Sha256 ? "identical" : "different";
-            return sample with { Status = status, Warning = CompanionWarning(path) };
-        }
-
-        private string? CompanionWarning(string path)
-        {
-            string stem = path[..^4];
-            if (Role(path) != "base")
-                return Files.ContainsKey(stem[..stem.LastIndexOf('_')] + ".dds") ? null : "missing-base";
-
-            bool normal = Files.TryGetValue(stem + "_n.dds", out var n);
-            bool model = Files.TryGetValue(stem + "_msn.dds", out var msn);
-            if (!normal && !model)
-                return "missing-normal";
-            return (normal && model) || (n is null && msn is null) ? "ambiguous-normal" : null;
-        }
     }
 }
