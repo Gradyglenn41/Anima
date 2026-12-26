@@ -13,6 +13,7 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Anima.Tests" />
     <ProjectReference Include="../Anima/Anima.csproj" />
     <PackageReference Include="Pfim" Version="0.11.4" />
     <None Update="Pfim-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />

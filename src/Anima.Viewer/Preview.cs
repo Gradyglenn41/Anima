@@ -31,6 +31,7 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
                 "unresolved" => "Unresolved · no visible loose file",
                 "missing" => "Missing from this source",
                 "ambiguous" => "Ambiguous member path",
+                _ when provider.Kind == "bsa" => "Archive read failed · refresh after changes",
                 _ => "Read failed or file exceeds 128 MiB"
             });
         try
@@ -42,6 +43,10 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
             if (header.Width is 0 or > 8192 || header.Height is 0 or > 8192 ||
                 header.Depth > 1 || header.MipMapCount > 15 || header.Caps2 != 0)
                 return new(provider, sample, null, "Unsupported dimensions or texture type");
+            if (data.AsSpan(84, 4).SequenceEqual("DX10"u8) &&
+                (data.Length < 148 || BitConverter.ToUInt32(data, 132) != 3 ||
+                 (BitConverter.ToUInt32(data, 136) & 4) != 0 || BitConverter.ToUInt32(data, 140) != 1))
+                return new(provider, sample, null, "Expected one 2D texture");
             using var dds = Dds.Create(data, new PfimConfig());
             var format = dds.Format switch
             {
@@ -53,6 +58,7 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
             var image = BitmapSource.Create(dds.Width, dds.Height, 96, 96, format, null, dds.Data, dds.Stride);
             image.Freeze();
             string encoding = dds.Header10?.DxgiFormat.ToString() ?? dds.Header.PixelFormat.FourCC.ToString();
+            if ((uint)header.PixelFormat.FourCC == 0) encoding = dds.Format.ToString();
             return new(provider, sample, image, $"{dds.Width} × {dds.Height}    ·    {encoding}");
         }
         catch (Exception e) when (e is not OutOfMemoryException)

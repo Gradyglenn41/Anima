@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ClearPreview();
         Loaded += async (_, _) =>
         {
             if (Width > SystemParameters.WorkArea.Width || Height > SystemParameters.WorkArea.Height)
@@ -54,13 +55,23 @@ public partial class MainWindow : Window
                 }
             }
             if (root != null) await Index(first);
+            else if (inputs.Count != 0) Status.Text = "Choose a base to load these sources";
         };
     }
 
     private bool SetRoot(string path, bool isGame)
     {
-        try { root = Inspector.Root(path, isGame); }
+        string next;
+        try { next = Inspector.Root(path, isGame); }
         catch (Exception) { Status.Text = "Cannot open this root. Check the path and permissions."; return false; }
+        if (root != next || game != isGame)
+        {
+            if (review.HasWork && MessageBox.Show(this, "Changing the baseline clears session decisions. Continue?",
+                "Change baseline", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return false;
+            review = new();
+        }
+        root = next;
         game = isGame;
         RootLabel.Text = game ? "Game Data   /   Provider unknown" : $"Standalone   /   {ShortName(root)}";
         RootLabel.ToolTip = root;
@@ -110,7 +121,7 @@ public partial class MainWindow : Window
             }
             additions.Add(new(path, target));
         }
-        if (additions.Count > 0) await Index(null, additions);
+        if (additions.Count > 0) await Index((Files.SelectedItem as Item)?.Key, additions);
     }
 
     private async void Refresh(object sender, RoutedEventArgs e) => await Index((Files.SelectedItem as Item)?.Key);
@@ -124,6 +135,7 @@ public partial class MainWindow : Window
     {
         if (root == null || indexing) return;
         indexing = true;
+        int previousCount = sources.Count;
         StopScan();
         ClearPreview();
         Files.IsEnabled = Filter.IsEnabled = Search.IsEnabled = false;
@@ -146,17 +158,31 @@ public partial class MainWindow : Window
                 .Prepend($"All sources   ·   {sources.Count}").ToArray();
             Filter.SelectedIndex = 0;
             Search.Clear();
+            if (additions != null)
+            {
+                var added = sources.Skip(previousCount);
+                if (first == null || !added.Any(s => s.Contains(first)))
+                    first = added.SelectMany(s => s.Paths).Order(StringComparer.Ordinal).FirstOrDefault();
+            }
             FilterPaths(first);
         }
         catch (Exception ex)
         {
             Status.Text = ex is ArgumentException ? ex.Message : "Source indexing failed";
-            if (additions == null)
+            if (additions != null)
+            {
+                MessageBox.Show(this, Status.Text, "Cannot add source", MessageBoxButton.OK, MessageBoxImage.Warning);
+                FilterPaths(first);
+            }
+            else
             {
                 Files.ItemsSource = Filter.ItemsSource = null;
                 items = [];
                 sources = [];
-                inputs.Clear();
+                if (previousCount == 0) inputs.Clear();
+                TitleLabel.Text = "Source unavailable";
+                PathLabel.Text = "Check your sources and refresh";
+                Count.Text = "TEXTURES     0";
             }
         }
         finally { indexing = false; Files.IsEnabled = Filter.IsEnabled = Search.IsEnabled = true; }
@@ -238,6 +264,9 @@ public partial class MainWindow : Window
         var visible = items.Where(i => (changed == null || changed.Contains(i.Key)) && (source == null || source.Contains(i.Key)) &&
             i.Key.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
         Count.Text = $"TEXTURES     {visible.Length:N0}";
+        // WPF can retain an equal selection across a refresh without raising
+        // SelectionChanged. Always reopen the bytes for the target row.
+        Files.SelectedItem = null;
         Files.ItemsSource = visible;
         var target = first == null ? visible.FirstOrDefault() :
             visible.FirstOrDefault(i => i.Key.Equals(first.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase));
@@ -257,6 +286,10 @@ public partial class MainWindow : Window
     private void ClearPreview()
     {
         revision++;
+        Maps.Children.Clear();
+        currentPath = null;
+        visiblePreviews.Clear();
+        UpdateDecision();
         Panes.Children.Clear();
         images.Clear();
         Page.Text = "";
@@ -281,6 +314,8 @@ public partial class MainWindow : Window
     {
         ClearPreview();
         int ticket = revision;
+        currentPath = path;
+        ShowMaps(path);
         TitleLabel.Text = Path.GetFileName(path);
         int absent = sources.Count(s => !s.Contains(path) && s.Provider.Error == null);
         PathLabel.Text = path + (absent == 0 ? "" : $"    ·    Missing in {absent}");
@@ -296,30 +331,21 @@ public partial class MainWindow : Window
         Next.IsEnabled = page + 1 < pages;
         Page.Text = $"{page + 1} / {pages}";
         var selected = alternatives.Skip(2 * page).Take(2).Cast<TextureSource?>().Prepend(null);
-        string? baseline = null;
-        int hidden = 0;
+        string baseRoot = root!;
         foreach (var source in selected)
         {
             await loader.WaitAsync();
             try
             {
                 if (ticket != revision) return;
-                var preview = await Task.Run(() => Preview.Load(path, root!, source));
+                var preview = await Task.Run(() => Preview.Load(path, baseRoot, source));
                 if (ticket != revision) return;
-                if (source == null) baseline = preview.Sample.Sha256;
-                else if (HideSame.IsChecked == true && baseline != null && baseline == preview.Sample.Sha256)
-                {
-                    hidden++;
-                    continue;
-                }
-                Draw(preview, baseline);
-                TransformImages();
+                visiblePreviews.Add(preview);
             }
             catch (Exception) { if (ticket == revision) Status.Text = "Preview failed"; return; }
             finally { loader.Release(); }
         }
-        Status.Text = Warnings + (hidden > 0 ? $"{hidden} identical hidden on this page" :
-            "Scroll to zoom    ·    Drag to pan    ·    Click the zoom value to fit");
+        RenderCards();
     }
 
     private static Brush ColorOf(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
@@ -341,16 +367,21 @@ public partial class MainWindow : Window
         title.FontWeight = FontWeights.SemiBold;
         title.ToolTip = p.Sample.Member == null ? p.Provider.Origin : $"{p.Provider.Origin}\n{p.Sample.Member}";
         header.Children.Add(title);
-        if (p.Provider.Parent is int parent && sources[parent - 1].Contains(PathLabel.ToolTip.ToString()!))
+        if (p.Provider.Parent is int parent && sources[parent - 1].Contains(currentPath!))
             title.ToolTip += $"\nLoose path also indexed in source {parent:00}.";
         DockPanel.SetDock(header, Dock.Top);
         card.Children.Add(header);
+        var actions = Actions(p);
+        DockPanel.SetDock(actions, Dock.Bottom);
+        card.Children.Add(actions);
         var footer = new DockPanel { Margin = new(14, 11, 14, 11) };
         var hash = Label(p.Sample.Sha256?[..12] ?? "", "#9FACBF", 12);
         hash.ToolTip = p.Sample.Sha256;
         DockPanel.SetDock(hash, Dock.Right);
         footer.Children.Add(hash);
-        footer.Children.Add(Label(p.Image == null ? "Unavailable" : p.Detail, "#CBD5E3"));
+        var detail = Label(p.Image == null ? "Unavailable" : p.Detail, "#CBD5E3");
+        detail.ToolTip = p.Detail;
+        footer.Children.Add(detail);
         DockPanel.SetDock(footer, Dock.Bottom);
         card.Children.Add(footer);
 
@@ -376,12 +407,14 @@ public partial class MainWindow : Window
         else
         {
             var message = Label(p.Detail, "#FFC184", 14);
+            message.TextWrapping = TextWrapping.Wrap;
+            message.Margin = new(14);
             message.HorizontalAlignment = HorizontalAlignment.Center;
             area.Children.Add(message);
         }
         card.Children.Add(area);
         Panes.Children.Add(new Border { Child = card, CornerRadius = new(9), Margin = new(5, 0, 5, 0),
-            Background = ColorOf("#1B2532"), BorderBrush = ColorOf("#344053"), BorderThickness = new(1) });
+            Background = ColorOf("#1B2532"), BorderBrush = ColorOf(review.Get(currentPath!)?.Source?.Origin == p.Provider.Origin ? "#75E3C2" : "#344053"), BorderThickness = new(1) });
     }
 
     private void Zoom(double factor)

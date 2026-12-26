@@ -32,6 +32,7 @@
     <TextBox Name="Search" Margin="0,0,0,8" DockPanel.Dock="Top" TextChanged="SearchPaths" Padding="8" ToolTip="Search by filename or relative path"/>
     <CheckBox Name="Changes" DockPanel.Dock="Top" Click="ScanChanges" Content="Changes &amp; unknowns" ToolTip="Read hashes for all candidate paths. Refresh after input changes." Margin="3,0,0,5"/>
     <CheckBox Name="HideSame" DockPanel.Dock="Top" Click="Redisplay" Content="Hide identical" Margin="3,0,0,8"/>
+    <CheckBox Name="HideRejected" DockPanel.Dock="Top" Click="Redisplay" Content="Hide excluded" Margin="3,0,0,8"/>
     <ListBox Name="Files" SelectionChanged="Navigate" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
      <ListBox.ItemTemplate>
       <DataTemplate>
@@ -45,7 +46,7 @@
    </DockPanel>
   </Border>
   <DockPanel Margin="14,18,14,16">
-   <DockPanel DockPanel.Dock="Top" Margin="6,0,6,16">
+   <DockPanel DockPanel.Dock="Top" Margin="6,0,6,10">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
      <Button Name="Previous" Content="‹" Click="PreviousPage" ToolTip="Previous alternatives"/>
      <TextBlock Name="Page" Margin="5,0" VerticalAlignment="Center"/>
@@ -58,6 +59,15 @@
      <TextBlock Name="PathLabel" Text="Set a base, then drop folders, DDS files or SSE BSAs" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
     </StackPanel>
    </DockPanel>
+   <DockPanel DockPanel.Dock="Bottom" Margin="3,12,3,0">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <Button Name="Defer" Content="Defer" Click="DeferPath"/>
+     <Button Name="Clear" Content="Clear" Click="ClearPath"/>
+     <Button Name="Lock" Content="Lock" Click="LockPath"/>
+    </StackPanel>
+    <TextBlock Name="DecisionLabel" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+   </DockPanel>
+   <WrapPanel Name="Maps" DockPanel.Dock="Top" Margin="3,0,3,10"/>
    <UniformGrid Name="Panes" Rows="1"/>
   </DockPanel>
  </DockPanel>

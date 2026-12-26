@@ -153,6 +153,31 @@ internal sealed class TextureSource(Provider provider)
         }
     }
 
+    internal static string MapRole(string path) => path switch
+    {
+        _ when path.EndsWith("_sk.dds", StringComparison.Ordinal) => "skin",
+        _ when path.EndsWith("_h.dds", StringComparison.Ordinal) => "height",
+        _ => Comparison.Role(path)
+    };
+
+    internal static string Stem(string path) => MapRole(path) == "base"
+        ? path[..^4] : path[..path.LastIndexOf('_')];
+
+    // A single mapped file gives no information about the rest of its pack.
+    public string Companion(string path, bool verify = false)
+    {
+        if (Provider.Kind == "dds") return "unchecked";
+        if (Provider.Error != null) return "unreadable";
+        string stem = Stem(path);
+        string[] expected = MapRole(path) == "base"
+            ? [stem + "_n.dds", stem + "_msn.dds"] : [stem + ".dds"];
+        var present = expected.Where(Contains).ToArray();
+        if (present.Length == 0) return "missing";
+        if (present.Length != 1 || files[present[0]] == null) return "ambiguous";
+        if (!verify) return "unchecked";
+        return Lookup(present[0]).Sha256 == null ? "unreadable" : "verified";
+    }
+
     private string? CompanionWarning(string path)
     {
         string stem = path[..^4];
