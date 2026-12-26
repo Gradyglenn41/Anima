@@ -1,6 +1,6 @@
 # Working on Anima
 
-Start with [the roadmap](ROADMAP.md) and the assigned issue. The [0B trials](docs/PHASE_0B.md) are complete within the reported limits. Next is [1A · inspect one loose texture](https://github.com/Gradyglenn41/Anima/issues/3). Reuse those findings unless a specific question needs a new test.
+Start with [the roadmap](ROADMAP.md) and the assigned issue. The [1A diagnostic](docs/PHASE_1A.md) is merged. Next is [1B · compare candidate textures](https://github.com/Gradyglenn41/Anima/issues/4). Start with folders and DDS files. Keep that comparison usable even when archive resolution is unavailable.
 
 ## Working agreement
 
@@ -16,21 +16,22 @@ Start with [the roadmap](ROADMAP.md) and the assigned issue. The [0B trials](doc
 - Test real assets on Windows using disposable copies and an empty, isolated output. Keep original mods, game folders, profiles, saves, load order, MO2 Overwrite and installed tools unchanged. Respect the scope of any separate game project. A read-only trial needs no game launch, profile edits or deployment.
 - For an authorized MO2 test, use an isolated setup, verify the game root and profile, and check restoration afterward. Keep real evidence local. Report only sanitized outcomes and mark unavailable checks unverified.
 
-When a private assignment authorizes visual delivery, use only its verified owner-only phase folder for reviewed comparison PNGs. Keep raw evidence local and keep private links and folder IDs out of GitHub. The 1A diagnostic needs no screenshots.
+When a private assignment authorizes visual delivery, use only its verified owner-only phase folder for reviewed comparison PNGs. Keep raw evidence local and keep private links and folder IDs out of GitHub. The command-line checks need no screenshots.
 
-## Phase 1A
+## Phase 1B
 
-- Build a small read-only `inspect` command with built-in file I/O and SHA-256. Follow the [acceptance checks](ROADMAP.md#phase-1a). Use an explicit game root or standalone base and a single safe Data-relative path. No whole-install scan, writes to inputs or silent fallback.
-- Report the path, size and digest separately from the provider and profile. Equal bytes can come from different mods. Use `unknown` when identity is unverified. An absent loose file is `unresolved` until archive lookup exists. Keep I/O errors distinct.
-- Check the visible plugin list when available. Identify partial data honestly. Do not infer a loose winner from plugin order. Test with synthetic fixtures and a targeted, isolated MO2 run. Keep app writes separate from deliberate changes to the disposable test setup.
-- Defer WPF, viewer integration, archive libraries, plugin record parsing, project persistence and export. Add only the build and test infrastructure needed for this command.
+- **1B.1 · Loose inputs.** Reuse `inspect` for a read-only `compare` command. Query one explicit game or standalone root for the union of relative DDS paths found in the supplied candidates. Never scan the entire installation. Retain each source even when bytes match. Follow the [comparison checks](ROADMAP.md#phase-1b).
+- **1B.2 · Archive inputs.** Keep a working loose comparison checkpoint. Before matching plugins to BSAs, address Windows plugin-list encoding and cover non-ASCII names. Review reader dependencies and distribution terms before integration. Test selected archive reads separately from active archive order. Leave unverified results unresolved.
+- Preserve `inspect` behavior and exit codes. Keep absent loose files distinct from read errors. Report unknown profile or provider honestly. Use hashes to compare content, never to infer the provider. Plugin order cannot identify the loose winner.
+- Prefer the normal Release host. Keep the CET opt-out confined to the separate `MO2` configuration and publish directory for affected setups. Retest Release after MO2 or USVFS upgrades. Never change system-wide protection. See the [Windows findings](docs/PHASE_1A.md).
+- Use synthetic regression cases and a focused isolated Windows check. Record results for each stage independently. If archive work stalls, preserve the working comparison and identify the remaining check in #4. Leave the UI, project persistence, exports and packing to their own phases.
 
 ## Product boundaries
 
 - Run as an ordinary MO2 executable. Look up requested paths in virtual Data. A standalone session uses an explicit base. Never silently substitute the Steam install for a configured portable root.
-- Keep each dropped provider independent of the active baseline. Distinguish the bytes read, the provider name if known, and the in-game result. In 1B check loose files before applicable archives. Review reader licensing and dependencies before adopting Mutagen.
+- Keep each dropped provider independent of the active baseline. Distinguish the bytes read, the provider name if known, and the in-game result. Check loose files before applicable archives.
 - Keep NIFDiff standalone with isolated preview roots. Treat TextureCompare as a reference only. Build Anima's own comparison and selection workflow. Verify each map's source and hash before export, including required companions.
-- Read SSE BSAs on demand from 1B onward. **Build loose overrides only.** Preserve sources, preview changes, build from approved inputs into clean output and verify rollback. Never pack, hide or remove a loose competitor to force a win. See [the deferred packaging decision](https://github.com/Gradyglenn41/Anima/issues/8).
+- Read SSE BSAs on demand from 1B.2 onward. **Build loose overrides only.** Preserve sources, preview changes, build from approved inputs into clean output and verify rollback. Never pack, hide or remove a loose competitor to force a win. See [the deferred packaging decision](https://github.com/Gradyglenn41/Anima/issues/8).
 - Keep review state separate from output. Rebuilding while a previous Anima output is enabled must preserve approved choices and remove cleared choices. Keep NPC-specific distribution separate from global materials.
 
 ## Checks
