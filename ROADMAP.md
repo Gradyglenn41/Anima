@@ -6,9 +6,9 @@ The first release should answer one question quickly. **Do I prefer this texture
 
 | Phase | Outcome | Status |
 | --- | --- | --- |
-| [0A](https://github.com/Gradyglenn41/Anima/issues/1) | Public repository, contributor instructions, offline checks, CI and a Windows trial plan | Foundation |
-| [0B](https://github.com/Gradyglenn41/Anima/issues/2) | Test NIFDiff, TextureCompare and selective BSA reads. Recommend what to reuse. | [Findings for review](docs/PHASE_0B.md) |
-| [1A](https://github.com/Gradyglenn41/Anima/issues/3) | Launch from MO2 and look up a known loose file. Support an explicit standalone base. | Prototype |
+| [0A](https://github.com/Gradyglenn41/Anima/issues/1) | Public repository, contributor instructions, offline checks, CI and a Windows trial plan | Complete |
+| [0B](https://github.com/Gradyglenn41/Anima/issues/2) | Test NIFDiff, TextureCompare and selective BSA reads. Recommend what to reuse. | [Complete · results and limits](docs/PHASE_0B.md) |
+| [1A](https://github.com/Gradyglenn41/Anima/issues/3) | Verify one loose file through MO2 and an explicit standalone base using a C# command-line diagnostic. | **Next** |
 | [1B](https://github.com/Gradyglenn41/Anima/issues/4) | Drop folders, individual DDS files and SSE BSAs. Match candidates against the current baseline. | Prototype |
 | [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side, filter duplicates and choose replacements in bulk or individually. | Prototype |
 | [1D](https://github.com/Gradyglenn41/Anima/issues/6) | Reopen decisions, build a clean loose override and verify rollback. | First usable release |
@@ -19,28 +19,44 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [3](https://github.com/Gradyglenn41/Anima/issues/11) | Organize presets and review multiple looks on the same NPC. | Later |
 | [4](https://github.com/Gradyglenn41/Anima/issues/12) | Validate and export reviewed NPC distribution preferences. | Later |
 
-**1F is optional.** Materials and Characters can proceed with loose output. The [Windows trial](docs/TOOL_TRIAL.md) determines which preview capabilities Anima needs to build.
+**1F is optional.** Materials and Characters can proceed with loose output. The [Windows trial](docs/PHASE_0B.md) showed that a shared override can mask a difference and that a saved choice can silently export changed bytes. Anima will track source identity and verify exports itself.
 
 ## First usable release
 
-### Find the baseline
+### Phase 1A
 
-Launch a portable Windows x64 executable from the MO2 dropdown. Work against the profile visible at launch. Allow an explicit game root for portable installs. On relaunch after a profile switch, repeat the lookup against the new environment. Outside MO2, let the user pick a base folder and label it as such.
+Build a read-only Windows x64 command in C# on .NET 10 using built-in file I/O and SHA-256. A normal MO2 executable entry should work without an extension. Use the same lookup in standalone mode. Example calls with synthetic paths follow.
 
-For each requested Data-relative path, try the loose file in virtual Data. If absent, check active archives from the effective game settings and enabled plugins in the correct load order. Read the necessary plugin list, including implicit content where applicable. Avoid guessing from file timestamps or every BSA on disk. A known file can have an unknown source mod. Show **unresolved** when the effective file cannot be determined. Reserve **new** for a verified absence.
+```powershell
+.\Anima.exe inspect --game-root ".\Game" --path "textures\test\road.dds"
+.\Anima.exe inspect --base ".\PackA" --path "textures\test\road.dds"
+```
 
-Test by changing loose priority and plugin order independently in a disposable setup. Compare known bytes and the enabled plugin list with independent references. Provide a small command-line lookup for repeatable checks. Leave full record parsing, a dedicated MO2 extension and any attempt to rebuild its conflict list out of the prototype.
+Use exactly one root. The game root contains `Data`. The standalone base contains the relative asset tree directly. Never silently switch to a different install. Validate the root, reject absolute or escaping asset paths and read only the requested file. Selecting a game root alone cannot prove that MO2 is active.
+
+For a visible loose file, report the normalized relative path, byte count and SHA-256 digest. Report provider and profile separately, using `unknown` when unverified. Distinguish unreadable files and invalid inputs from a missing loose path, which stays `unresolved`. Read the profile-visible plugin list where available. Label partial lists and unavailable information explicitly. Do not parse plugin records or infer an archive winner in 1A.
+
+| Isolated check | Expected evidence |
+| --- | --- |
+| Inspect a standalone fixture and a known virtual-only path through MO2 | Size and digest match independent references. A direct run outside MO2 cannot see the virtual-only loose file in the game root. |
+| Reverse two loose providers and relaunch | Digest switches to the other provider with a different test payload. |
+| Change plugin order alone and relaunch | Observed plugin order changes while the loose digest stays fixed. |
+| Switch disposable profiles and relaunch | The diagnostic reflects the new profile's known inputs even if its name is unknown. |
+| Request a missing loose file, an invalid root or an escaping path | Absence stays unresolved. Invalid requests fail clearly. |
+| Exit and restore the test setup | Anima leaves the game, profiles, inputs and Overwrite untouched. Account separately for intentional changes to disposable fixtures. |
+
+Use synthetic xUnit tests in CI and a brief sanitized Windows result for MO2 behavior. Document build and launch steps with the first implementation. Leave the UI, viewer launches, archives, project storage and exports to later phases.
 
 ### Compare only what the user drops
 
-- Accept extracted mod roots, including disabled mods, and SSE BSAs. For a single DDS, ask for its relative path if ambiguous. Normalize paths and keep each source isolated, including custom paths absent from vanilla.
-- Index archive entries and read only requested files for preview, hashing or export. Never unpack an entire installed mod into Data. For installers with choices, start from the selected installed variant. Leave full FOMOD handling and RAR support until there is demand.
+- Accept extracted mod roots, including disabled mods, and SSE BSAs. For a single DDS, ask for its relative path if ambiguous. Normalize the paths across all dropped sources and compare each against the baseline, including paths unique to a candidate. Collapse equal bytes in the view while retaining each provider's identity.
+- In 1B, index SSE archive entries and read only requested files for preview, hashing or export. If no loose file is visible, check applicable archives using game settings and effective plugin order, including implicit content. Test competing and inactive archives. Mark uncertain results unresolved and reserve **new** for verified absence. Never unpack an entire installed mod into Data. For installers with choices, start from the selected installed variant. Leave full FOMOD handling and RAR support until there is demand.
 - Show the baseline first, alternatives alongside it and the source of each panel. Synchronize pan and zoom. Group obvious companion maps and flag missing or uncertain matches. Avoid silently mixing alternatives.
-- Collapse identical files. Offer a view limited to new or changed comparisons. Display accepted, rejected, undecided and excluded items. Support search, tags and notes. Review folder, category and provider defaults before applying them. Preserve explicit choices and locks.
+- Offer a view limited to new or changed comparisons. Display accepted, rejected, undecided and excluded items. Support search, tags and notes. Review folder, category and provider defaults before applying them. Preserve explicit choices and locks.
 
 ### Save, build and undo
 
-Start with a simple local project file. Track the selected provider and version when available, relative paths, relevant hashes, decisions and scope. Recheck affected inputs when a pack changes. Preserve choices across unrelated updates. Only add a database, broad indexing or thumbnail caches if measurements warrant them.
+Start in 1D with a local JSON project separate from output. Store each reviewed map's relative path, selected provider, version if available and content hash alongside decisions and scope. Two providers may share a hash. A provider may update bytes without changing the path. Recheck affected inputs when a pack changes. Preserve choices across unrelated updates. Only add a database, broad indexing or thumbnail caches if measurements warrant them.
 
 | User decision | Expected result on rebuild |
 | --- | --- |
@@ -50,7 +66,7 @@ Start with a simple local project file. Track the selected provider and version 
 | Clear a previous replacement | Omit it from the next clean output so the underlying file can return |
 | Reopen with the previous Anima output enabled | Recognize the existing selection using the project manifest. Do not discard it as a duplicate or use the old output as the only source. |
 
-Preview the planned changes, affected paths, shared dependencies and missing inputs. Stop affected exports when a required file is missing, changed or unresolved. Build a fresh, removable **loose-file** mod for the selected scope. Store the manifest outside the payload. After enabling it at the intended MO2 priority, verify the selected bytes. Check that disabling it restores the baseline.
+Preview the planned changes, affected paths, shared dependencies and missing inputs. Distinguish required maps from optional ones. Recheck each approved source before copying. Stop the affected export on changed bytes, missing required maps or unresolved sources. Verify the output against the approved hashes. Build a fresh, removable **loose-file** mod for the selected scope. Store the manifest outside the payload. After enabling it at the intended MO2 priority, verify the selected bytes. Check that disabling it restores the baseline.
 
 **Release check.** Compare three packs on one road, save a choice, reopen with the output enabled, update one source under the same name, then clear and rebuild. The stale file must disappear without losing unrelated decisions.
 
@@ -64,7 +80,7 @@ Revisit packing only for a measured problem. A future trial could pack stable An
 
 ## Materials
 
-Reuse existing 3D previews where possible. Compare a flat texture, the same mesh with synchronized cameras and lighting, and matched game captures. Label fallbacks. Compare 1K, 2K and selective 4K at useful distances. Report estimated texture memory separately from measured game performance.
+Launch NIFDiff as a standalone preview with isolated roots. Check resolved paths for shared overrides before trusting a comparison. Flag any unverified pane. Compare a flat texture, the same mesh with synchronized cameras and lighting, and matched game captures. Label fallbacks. Compare 1K, 2K and selective 4K at useful distances. Report estimated texture memory separately from measured game performance.
 
 | Assets | First comparison |
 | --- | --- |
@@ -97,6 +113,8 @@ Keep several eligible looks, pin one to a specific NPC and record exclusions wit
 
 ## Implementation choices
 
-Prefer existing tools, then small adapters. Consider a focused upstream change or fork only after checking reuse terms and observed gaps. The initial Windows candidate is C# on .NET 10 with WPF, Mutagen and xUnit. Check compatibility with MO2 on a real launch before committing to that stack. Share lookup logic between the UI and command line. Add modules, test projects and build steps as features arrive.
+- **Comparison UI.** Build Anima's own selection controls over the same lookup logic as the command line. WPF is provisional. Keep TextureCompare as a design reference. Its tagged modules missed custom paths and companion maps. Only startup was verified in the packaged executable. Avoid incorporating its code without permission.
+- **Archive reader.** Mutagen streamed a selected entry in 0B. Before adopting it in 1B, review its GPL-3.0-only package terms, distribution compatibility and dependencies. Defer the choice of reader until that review.
+- **Rendering.** Keep NIFDiff external. Consider a small adapter or upstream change if a reproducible gap warrants it. Defer forks and a custom renderer.
 
 [Project overview](README.md) · [Contributor guidance](AGENTS.md)
