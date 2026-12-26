@@ -1,0 +1,80 @@
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+
+namespace Anima;
+
+public record LooseFile(string Path, long? Size, string? Sha256)
+{
+    public string Status => Sha256 is null ? "unresolved" : "visible";
+}
+
+public static class Inspector
+{
+    // Reject Win32 device aliases even with an extension or superscript digit.
+    private static readonly Regex Device = new(
+        @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public static LooseFile Inspect(string root, string relativePath, bool gameRoot)
+    {
+        var parts = relativePath.Replace('/', '\\').Split('\\');
+        foreach (var part in parts)
+        {
+            if (string.IsNullOrWhiteSpace(part) || part.EndsWith('.') || part.EndsWith(' ') ||
+                part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Device.IsMatch(part))
+                throw new ArgumentException("Expected a safe Data-relative path.");
+        }
+
+        if (string.IsNullOrWhiteSpace(root) || root.StartsWith(@"\\") || root.StartsWith("//") ||
+            (Path.IsPathRooted(root) && !Path.IsPathFullyQualified(root)))
+            throw new ArgumentException("Specify a local asset or game directory.");
+
+        var current = Path.GetFullPath(root);
+        if (current[1] != ':')
+            throw new ArgumentException("Expected a local drive path.");
+
+        if (gameRoot)
+            current = Path.Combine(current, "Data");
+
+        try
+        {
+            // Check from the volume down, before following any directory link.
+            var directories = new Stack<DirectoryInfo>();
+            for (var dir = new DirectoryInfo(current); dir != null; dir = dir.Parent)
+                directories.Push(dir);
+            foreach (var dir in directories)
+                ValidateEntry(dir.FullName, directory: true);
+        }
+        catch (IOException e) when (e is DirectoryNotFoundException or FileNotFoundException)
+        {
+            throw new ArgumentException("Asset root or game Data directory does not exist.", e);
+        }
+
+        string normalized = string.Join('\\', parts);
+        try
+        {
+            for (int i = 0; i < parts.Length; i++)
+            {
+                current = Path.Combine(current, parts[i]);
+                ValidateEntry(current, directory: i < parts.Length - 1);
+            }
+
+            using var stream = File.OpenRead(current);
+            var digest = SHA256.HashData(stream);
+            return new(normalized, stream.Position, Convert.ToHexString(digest));
+        }
+        catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new(normalized, null, null);
+        }
+    }
+
+    private static void ValidateEntry(string path, bool directory)
+    {
+        var flags = File.GetAttributes(path);
+        if (flags.HasFlag(FileAttributes.ReparsePoint))
+            throw new ArgumentException("Links and junctions are not supported.");
+        if (flags.HasFlag(FileAttributes.Directory) != directory)
+            throw new ArgumentException(directory ? "Expected a directory." : "Expected a file.");
+    }
+}

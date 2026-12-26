@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- Opt in only for affected MO2 launches. Keep a separate apphost and obj directory. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'MO2'">
+    <CETCompat>false</CETCompat>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+</Project>

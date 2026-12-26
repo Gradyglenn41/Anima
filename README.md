@@ -1,10 +1,46 @@
 # Anima
 
-Anima is a planned Windows toolkit for comparing Skyrim Special Edition textures and managing NPC appearance. Its first goal is to let you compare what Skyrim uses today with a mod you have not installed.
+Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. The first runnable tool inspects one loose file through Mod Organizer 2 (MO2) or in a standalone asset tree.
 
-**Project status** · The [Windows trial results](docs/PHASE_0B.md) recommend using existing viewers and verifying the current loose texture first. There is no installable Anima build yet.
+## Build and test
 
-## The first workflow
+Use Windows x64 and the .NET 10 SDK. Run these commands from the repository root.
+
+~~~powershell
+dotnet build Anima.slnx -c Release
+dotnet test Anima.slnx -c Release --no-build
+dotnet publish src/Anima -c Release -o artifacts/release
+~~~
+
+Keep the publish directory together. The executable requires the x64 .NET 10 runtime. The SDK includes it.
+
+## Inspect one file
+
+~~~powershell
+.\artifacts\release\Anima.exe inspect --base ".\PackA" --path "textures\test\road.dds"
+.\artifacts\release\Anima.exe inspect --game-root ".\Game" --path "textures/test/road.dds"
+~~~
+
+Replace the sample directories and path with your own. The base contains the asset tree directly. The game root contains Data. Use one local root and a path relative to that tree, without a leading Data component. Slash direction is normalized. Absolute asset paths, traversal, empty components, device names, alternate data streams and links or junctions are rejected. Use stable directories while inspecting.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Visible loose file with size in bytes and SHA-256, or help requested |
+| 1 | Unresolved. No visible loose file. An archive may still contain it. |
+| 2 | Invalid arguments, root or path |
+| 3 | Read failure, for example a locked file |
+
+Successful and unresolved inspections print one JSON object to stdout. Errors go to stderr. Provider and profile stay unknown. Matching bytes do not identify a mod. Game mode also reports explicitly enabled entries in the process-visible Skyrim Special Edition plugins.txt in Local AppData. This list is partial, may belong to another setup outside MO2 and may be unavailable. Standalone mode skips it. Keep output private.
+
+## Run through MO2
+
+1. Add an executable in MO2. Set **Binary** to the published Anima.exe and **Start in** to its directory.
+2. Set **Arguments** to <code>inspect --game-root "D:\Example\Game" --path "textures\test\road.dds" --pause</code> with the actual managed game root and asset path.
+3. Select the profile and launch Anima. Press Enter to close the console. Omit the optional pause for automation. Relaunch after changing profiles.
+
+**Compatibility option.** The default host failed before startup on the [tested MO2 2.5.2 setup](docs/PHASE_1A.md). For this case run <code>dotnet publish src/Anima -c MO2 -o artifacts/mo2</code> and point MO2 at that executable. This build opts out of hardware shadow-stack protection for Anima's host only. Prefer Release when it works. No system-wide security change is needed.
+
+## Planned comparison workflow
 
 1. Launch Anima from Mod Organizer 2 (MO2) like any other executable. When working outside MO2, choose a base folder.
 2. Drop in mod folders or Skyrim SE archives. Compare a texture with the current winner without changing the active profile.
