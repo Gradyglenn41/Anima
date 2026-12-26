@@ -17,3 +17,18 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/check_repo.py
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build Anima.slnx -c Release
+      - run: dotnet test Anima.slnx -c Release --no-build
+      - run: dotnet publish src/Anima -c MO2 -o artifacts/mo2
+      - run: .\artifacts\mo2\Anima.exe --help
