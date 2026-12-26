@@ -43,7 +43,7 @@ This synthetic comparison used the three bytes of the text “abc” on each sid
 
 **Reader choice.** [Mutagen.Bethesda.Core 0.55.0](https://www.nuget.org/packages/Mutagen.Bethesda.Core/0.55.0) targets .NET 10 and exposed member streams in the [0B trial](PHASE_0B.md). Its package declares GPL-3.0-only. The restore resolved 30 packages including Core, compression libraries, GameFinder components and dependency injection. The [Sharp.BSA.BA2 alternative](https://www.nuget.org/packages/Sharp.BSA.BA2/1.17.0) also points to a [GPLv3 project](https://github.com/p1x/BSA_Browser/blob/master/LICENSE) with an older release history. Retaining the tested reader avoids another implementation and format-specific maintenance.
 
-No project license was selected in this change. Before distributing a linked build, the owner should review [GPLv3](https://www.gnu.org/licenses/gpl-3.0.html) compatibility, corresponding source, notices and dependency terms. Replace the dependency if that distribution model is unsuitable.
+**Post-review decision.** Anima adopted [GPL-3.0-only](../README.md#license) and retained Mutagen. Check the [distribution requirements](../ROADMAP.md#distribution) before releasing a build.
 
 | Check | Observed on Windows |
 |---|---|

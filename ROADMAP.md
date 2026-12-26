@@ -11,7 +11,7 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1A](https://github.com/Gradyglenn41/Anima/issues/3) | Verify one loose file through MO2 and an explicit standalone base using a C# command-line diagnostic. | [Complete · Windows results](docs/PHASE_1A.md) |
 | [1B.1](https://github.com/Gradyglenn41/Anima/issues/4) | Compare extracted folders and individual DDS files with the active or standalone baseline. | [Verified on Windows](docs/PHASE_1B.md) |
 | [1B.2](https://github.com/Gradyglenn41/Anima/issues/4) | Read SSE BSAs selectively and verify which active archive supplies a path. | [Selective reads verified, active winners open](docs/PHASE_1B.md) |
-| [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side, filter duplicates and choose replacements in bulk or individually. | Prototype |
+| [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side in WPF and choose replacements in memory. | [Next · viewer plan](#phase-1c) |
 | [1D](https://github.com/Gradyglenn41/Anima/issues/6) | Reopen decisions, build a clean loose override and verify rollback. | First usable release |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Convenience |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
@@ -32,41 +32,32 @@ Use Release by default. The separate `MO2` build worked with MO2 2.5.2 and USVFS
 
 ### Phase 1B
 
-[Issue #4](https://github.com/Gradyglenn41/Anima/issues/4) covers two stages. Test the folder engine independently so a reader or load-order problem cannot hold up loose comparisons. Both stages are read-only.
+[PR #18](https://github.com/Gradyglenn41/Anima/pull/18) delivered the read-only comparison engine. The [Windows report](docs/PHASE_1B.md) records 49 passing tests and independent checks across 47 DDS paths. [Issue #4](https://github.com/Gradyglenn41/Anima/issues/4) remains open for effective game archive priority. This work can proceed independently of the viewer.
 
 #### 1B.1 · Folders and individual DDS files
 
-Add `compare` alongside `inspect`. Use one explicit baseline and repeat `--source` for alternatives. These examples illustrate the proposed interface with synthetic paths.
-
-```powershell
-.\Anima.exe compare --base ".\Base" --source ".\PackA" --source ".\PackB"
-.\Anima.exe compare --game-root ".\Game" --source ".\PackA" --source ".\PackB"
-```
-
-The standalone base contains the asset tree directly. The game root contains Data, which can be virtual when launched through MO2. Do not infer an active profile from the root or fall back to another install. Compare disabled or uninstalled packs without enabling or reordering them.
-
-1. Enumerate DDS files only in the supplied alternatives. For a single file require an unambiguous Data-relative path or an explicit mapping. Normalize slash direction and case for Windows matching. Reject unsafe paths and avoid following links or junctions. Flag ambiguous collisions within a source.
-2. Look up the union of candidate paths against the baseline. Hash files as needed. Return a deterministic JSON report with the baseline first, then each source in input order. Keep origin, normalized path, size and SHA-256 separate. Unknown provider names stay unknown.
-3. Distinguish identical and different content, absence from an individual source, an unresolved baseline and a read failure. Include candidate-only paths. A missing loose baseline cannot establish that an asset is new. Flag obvious companion maps and gaps without silently borrowing maps from another pack.
-
-**Checkpoint.** Compare one source and then two against an explicit base. Include a shared path with different bytes, equal bytes from distinct sources, a candidate-only file and a missing normal. Change one source under the same name and verify the other and baseline stay unchanged. Check a virtual-only baseline and reversed loose priority against independent hashes in an isolated MO2 setup. Preserve a working loose-only commit before archive integration.
+`compare` checks only paths supplied by candidates against one explicit standalone base or game root. A single DDS needs a Data-relative mapping. Keep the baseline first, providers in input order, and source identity separate from path, size and hash. The [CLI examples](README.md#compare-alternatives) cover standalone and MO2 usage. The loose-only checkpoint is `3a991c1`.
 
 #### 1B.2 · Archive inputs and active winners
 
-- **Plugin names.** The 1A reader assumes UTF-8. [MO2's writer](https://github.com/ModOrganizer2/modorganizer-game_gamebryo/blob/master/src/creation/creationgameplugins.cpp) can use the Windows system encoding. Handle non-ASCII names before matching plugins to archives. Test UTF-8 and a representative Windows code page with accented names and enabled order. If decoding is uncertain, flag it and avoid claiming an archive winner.
-- **Candidate archive.** Review the reader's dependencies and distribution terms before adoption. Index an explicit SSE BSA or one inside a supplied mod folder. Stream requested entries only. Preserve archive and member identity, validate paths and compare selected bytes with an independent reference. Never unpack into game Data.
-- **Active baseline.** Check visible loose files first. Determine applicable archives from effective settings, implicit content and enabled plugin order. The partial plugin list from 1A alone is insufficient. Never resolve by folder enumeration order. Verify a loose override, two competing active archives in both orders, an inactive archive and an archive-only path. Keep uncertain cases unresolved and reserve **new** for verified absence from the applicable sources.
+Mutagen reads selected members of direct or nested SSE BSAs. An explicit standalone stack checks loose files first, then archives from highest to lowest declared priority. Windows tests verified priority reversal and loose overrides. UTF-8 and Windows code page tests cover non-ASCII plugin names. Uncertain names remain unreliable evidence.
 
-An explicitly supplied BSA is a comparison source even if the game never loads it. Report archive reading and active priority separately. Neither requires a writer. Leave download containers to 1E and start from an installed variant for FOMOD choices.
+**Open in #4.** Game mode can report possible archives. Verify effective INI overlays, implicit content, applicable archive names and enabled plugin order against an independent reference. Check an archive-only path, two competing archives in both orders, an inactive competitor and a loose override. Until verified, leave a game loose miss unresolved even when one archive matches. Reserve “new” for confirmed absence from all applicable sources.
 
-### Phase 1C · Visual selection
+### Phase 1C
 
-- Show the baseline first, alternatives alongside it and the source of each panel. Synchronize pan and zoom. Group obvious companion maps and flag missing or uncertain matches. Avoid silently mixing alternatives.
-- Offer a view limited to new or changed comparisons. Display accepted, rejected, undecided and excluded items. Support search, tags and notes. Review folder, category and provider defaults before applying them. Preserve explicit choices and locks.
+Build a read-only WPF viewer for Windows x64 using C# and .NET 10. The first useful comparison is a road texture from the current setup alongside a dropped replacement. Keep a working viewer at each step within [#5](https://github.com/Gradyglenn41/Anima/issues/5).
+
+1. **View one difference.** Pin the MO2-visible baseline or explicit standalone base on the left. Drop one folder, mapped DDS or SSE BSA and show the actual images with linked zoom and pan. Label source, relative path, archive member where applicable, resolution and DDS format. A failed decode should clear the pane and explain the problem.
+2. **Compare several packs.** Index each candidate once per session. Use the same lookup as the CLI. Read and decode visible selections on demand. Refresh affected sources when they change. Show multiple alternatives, search paths and optionally hide identical or rejected items. Preserve provider choices even for identical content. Keep unresolved, candidate-only and error rows visible. Distinguish an empty filter result from an unavailable baseline.
+3. **Decide in memory.** Offer Keep current, Select, Defer and Clear. Keep the baseline fixed as decisions change. Inspect related maps from the chosen provider. Distinguish unchecked, missing, unreadable, ambiguous and verified reads. A name alone cannot prove the map is usable. Retain the source, member, normalized path and digest of reviewed bytes. Flag changed inputs for review.
+4. **Extend the working comparison.** Support exclusion and locks. Preview folder, category or provider defaults before applying them and preserve explicit choices and locks. Keep tags and notes secondary to a usable comparison. Save and export belong in 1D.
+
+**Windows check.** Start with one alternative, then compare three road packs with known differences and a duplicate. Verify the displayed source against independent bytes, switch quickly between paths, inspect a missing or unreadable normal and test a no-match filter. Confirm selections never change the baseline. Check a virtual-only file through an isolated MO2 launch and verify unchanged inputs. Record unsupported formats and unverified cases. No game launch is needed.
 
 ### Save, build and undo
 
-Start in 1D with a local JSON project separate from output. Store each reviewed map's relative path, selected provider, version if available and content hash alongside decisions and scope. Two providers may share a hash. A provider may update bytes without changing the path. Recheck affected inputs when a pack changes. Preserve choices across unrelated updates. Only add a database, broad indexing or thumbnail caches if measurements warrant them.
+Start in 1D with a local JSON project separate from output. Store each reviewed map's relative path, selected provider, version if available and content hash alongside decisions and scope. Include the archive and member for packed inputs. Session IDs expire when Anima closes. Two providers may share a hash. A provider may update bytes without changing the path. Recheck affected inputs when a pack changes. Preserve choices across unrelated updates. Only add a database, broad indexing or thumbnail caches if measurements warrant them.
 
 | User decision | Expected result on rebuild |
 | --- | --- |
@@ -123,8 +114,16 @@ Keep several eligible looks, pin one to a specific NPC and record exclusions wit
 
 ## Implementation choices
 
-- **Comparison UI.** Build Anima's own selection controls over the same lookup logic as the command line. WPF is provisional. Keep TextureCompare as a design reference. Its tagged modules missed custom paths and companion maps. Only startup was verified in the packaged executable. Avoid incorporating its code without permission.
-- **Archive reader.** The [1B diagnostic](docs/PHASE_1B.md) uses Mutagen for SSE BSA reads. Review GPL-3.0-only distribution requirements and the project's licensing decision before shipping linked binaries.
+- **Comparison UI.** Build Anima's own selection controls over the same lookup logic as the command line. Use WPF for 1C. Keep TextureCompare as a design reference. Its tagged modules missed custom paths and companion maps. Only startup was verified in the packaged executable. Avoid incorporating its code without permission.
+- **Archive reader.** The [1B diagnostic](docs/PHASE_1B.md) uses Mutagen for SSE BSA reads. Keep this reader and verify distribution obligations for the exact build.
 - **Rendering.** Keep NIFDiff external. Consider a small adapter or upstream change if a reproducible gap warrants it. Defer forks and a custom renderer.
+
+## Distribution
+
+Anima is licensed under [GPL-3.0-only](README.md#license). A local test build is separate from a public release. Before distributing binaries, including previews, complete these checks.
+
+- Review the actual shipped dependencies and their licenses, including transitive and native components. Include the [license](LICENSE), copyright information and required third-party notices.
+- Provide corresponding source for the exact build, including applicable dependency sources, changes and scripts needed to build and install it. Give recipients clear access instructions alongside the binaries.
+- Verify the package contains no private assets, game files, screenshots, profiles, local paths or reports.
 
 [Project overview](README.md) · [Contributor guidance](AGENTS.md)

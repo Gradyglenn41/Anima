@@ -6,6 +6,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
 
   <!-- Opt in only for affected MO2 launches. Keep a separate apphost and obj directory. -->
@@ -15,6 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="../../LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Anima.Tests" />
     <PackageReference Include="Mutagen.Bethesda.Core" Version="0.55.0" />
   </ItemGroup>
