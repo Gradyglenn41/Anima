@@ -1,6 +1,6 @@
 # Anima
 
-Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. The first runnable tool inspects one loose file through Mod Organizer 2 (MO2) or in a standalone asset tree.
+Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. Its read-only commands inspect a loose file or compare alternatives through Mod Organizer 2 (MO2) or against a standalone asset tree.
 
 ## Build and test
 
@@ -31,6 +31,19 @@ Replace the sample directories and path with your own. The base contains the ass
 | 3 | Read failure, for example a locked file |
 
 Successful and unresolved inspections print one JSON object to stdout. Errors go to stderr. Provider and profile stay unknown. Matching bytes do not identify a mod. Game mode also reports explicitly enabled entries in the process-visible Skyrim Special Edition plugins.txt in Local AppData. This list is partial, may belong to another setup outside MO2 and may be unavailable. Standalone mode skips it. Keep output private.
+
+## Compare alternatives
+
+~~~powershell
+.\artifacts\release\Anima.exe compare --base ".\Base" --source ".\PackA" --source ".\PackB"
+.\artifacts\release\Anima.exe compare --game-root ".\Game" --source ".\PackA" --source ".\alternate.dds" --path "textures\test\road.dds"
+~~~
+
+Supply the directory containing the asset tree for each pack. For a single DDS, always follow its source with an explicit Data-relative mapping. Only candidates are enumerated recursively. Links and junctions are rejected. Keep roots stable during comparison.
+
+JSON lists the baseline first, then numbered providers in input order. IDs refer to that run only. Rows are sorted by lowercase relative path. Each present file has a size and SHA-256. Equal content keeps separate source IDs. Missing candidates, unresolved baselines, uncompared alternatives and read errors have distinct statuses. A candidate normal is checked only within its source. The suffix hints are advisory and cannot prove material membership.
+
+Exit 0 means the comparison ran, including differences and unresolved rows. Exit 2 means invalid input. Exit 3 indicates a read failure or collision. Check partial JSON for affected rows when available. Output includes local paths and should stay private.
 
 ## Run through MO2
 

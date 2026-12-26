@@ -20,14 +20,18 @@ public static class Program
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
     {
-        if (args is ["--help"] or ["inspect", "--help"])
+        if (args is ["--help"] or ["inspect", "--help"] or ["compare", "--help"])
         {
             output.WriteLine(Usage);
+            output.WriteLine(CompareUsage);
             return 0;
         }
 
         try
         {
+            if (args is ["compare", ..])
+                return Compare(args, output);
+
             var (mode, root, path) = args switch
             {
                 ["inspect", "--path", var p, var option, var dir] => (option, dir, p),
@@ -58,6 +62,42 @@ public static class Program
             error.WriteLine("read-error: cannot inspect the requested file or directory.");
             return 3;
         }
+    }
+
+    private const string CompareUsage =
+        "Anima.exe compare (--game-root <game> | --base <root>) --source <folder|file.dds> [--path <relative>] ... [--pause]";
+
+    private static int Compare(string[] args, TextWriter output)
+    {
+        string? root = null;
+        bool game = false;
+        List<Candidate> sources = [];
+        for (int i = 1; i < args.Length; i += 2)
+        {
+            if (i + 1 == args.Length || args[i + 1].StartsWith("--") || string.IsNullOrWhiteSpace(args[i + 1]))
+                throw new ArgumentException(CompareUsage);
+            string value = args[i + 1];
+            switch (args[i])
+            {
+                case "--base" or "--game-root" when root is null:
+                    root = value;
+                    game = args[i] == "--game-root";
+                    break;
+                case "--source":
+                    sources.Add(new(value));
+                    break;
+                case "--path" when i >= 3 && args[i - 2] == "--source":
+                    sources[^1] = sources[^1] with { Relative = value };
+                    break;
+                default:
+                    throw new ArgumentException(CompareUsage);
+            }
+        }
+        if (root is null || sources.Count == 0)
+            throw new ArgumentException(CompareUsage);
+        var report = Comparison.Compare(root, game, sources);
+        output.WriteLine(JsonSerializer.Serialize(report, JsonSerializerOptions.Web));
+        return report.HasErrors ? 3 : 0;
     }
 
     private static PluginList ReadPlugins()

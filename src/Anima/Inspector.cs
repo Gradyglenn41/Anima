@@ -17,6 +17,12 @@ public static class Inspector
 
     public static LooseFile Inspect(string root, string relativePath, bool gameRoot)
     {
+        string path = Normalize(relativePath);
+        return ReadAt(Root(root, gameRoot), path);
+    }
+
+    internal static string Normalize(string relativePath)
+    {
         var parts = relativePath.Replace('/', '\\').Split('\\');
         foreach (var part in parts)
         {
@@ -25,6 +31,11 @@ public static class Inspector
                 throw new ArgumentException("Expected a safe Data-relative path.");
         }
 
+        return string.Join('\\', parts);
+    }
+
+    internal static string Root(string root, bool gameRoot = false)
+    {
         if (string.IsNullOrWhiteSpace(root) || root.StartsWith(@"\\") || root.StartsWith("//") ||
             (Path.IsPathRooted(root) && !Path.IsPathFullyQualified(root)))
             throw new ArgumentException("Specify a local asset or game directory.");
@@ -50,7 +61,13 @@ public static class Inspector
             throw new ArgumentException("Asset root or game Data directory does not exist.", e);
         }
 
-        string normalized = string.Join('\\', parts);
+        return current;
+    }
+
+    // Callers validate the root once and pass only normalized relative names.
+    internal static LooseFile ReadAt(string current, string normalized)
+    {
+        var parts = normalized.Split('\\');
         try
         {
             for (int i = 0; i < parts.Length; i++)
