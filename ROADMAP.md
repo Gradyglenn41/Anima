@@ -8,8 +8,9 @@ The first release should answer one question quickly. **Do I prefer this texture
 | --- | --- | --- |
 | [0A](https://github.com/Gradyglenn41/Anima/issues/1) | Public repository, contributor instructions, offline checks, CI and a Windows trial plan | Complete |
 | [0B](https://github.com/Gradyglenn41/Anima/issues/2) | Test NIFDiff, TextureCompare and selective BSA reads. Recommend what to reuse. | [Complete · results and limits](docs/PHASE_0B.md) |
-| [1A](https://github.com/Gradyglenn41/Anima/issues/3) | Verify one loose file through MO2 and an explicit standalone base using a C# command-line diagnostic. | [Windows results for review](docs/PHASE_1A.md) |
-| [1B](https://github.com/Gradyglenn41/Anima/issues/4) | Drop folders, individual DDS files and SSE BSAs. Match candidates against the current baseline. | Prototype |
+| [1A](https://github.com/Gradyglenn41/Anima/issues/3) | Verify one loose file through MO2 and an explicit standalone base using a C# command-line diagnostic. | [Complete · Windows results](docs/PHASE_1A.md) |
+| [1B.1](https://github.com/Gradyglenn41/Anima/issues/4) | Compare extracted folders and individual DDS files with the active or standalone baseline. | **Next** |
+| [1B.2](https://github.com/Gradyglenn41/Anima/issues/4) | Read SSE BSAs selectively and verify which active archive supplies a path. | Second stage |
 | [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side, filter duplicates and choose replacements in bulk or individually. | Prototype |
 | [1D](https://github.com/Gradyglenn41/Anima/issues/6) | Reopen decisions, build a clean loose override and verify rollback. | First usable release |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Convenience |
@@ -25,32 +26,41 @@ The first release should answer one question quickly. **Do I prefer this texture
 
 ### Phase 1A
 
-Build a read-only Windows x64 command in C# on .NET 10 using built-in file I/O and SHA-256. A normal MO2 executable entry should work without an extension. Use the same lookup in standalone mode. Example calls with synthetic paths follow.
+The [Windows diagnostic](docs/PHASE_1A.md) verified a virtual-only file through MO2, a change of loose priority, independent plugin reordering and profile switching. A direct run outside MO2 could not see the virtual-only file. Two providers with identical bytes remained indistinguishable by digest. Keep `inspect` as the single-file reference for future comparisons. See the [build and launch instructions](README.md).
+
+Use Release by default. The separate `MO2` build worked with MO2 2.5.2 and USVFS 0.5.6.1. Its executable opts out of hardware shadow-stack protection. Keep separate build outputs, leave system settings unchanged and retest Release after upgrades. The successful workaround does not establish the cause of every startup crash.
+
+### Phase 1B
+
+[Issue #4](https://github.com/Gradyglenn41/Anima/issues/4) covers two stages. Test the folder engine independently so a reader or load-order problem cannot hold up loose comparisons. Both stages are read-only.
+
+#### 1B.1 · Folders and individual DDS files
+
+Add `compare` alongside `inspect`. Use one explicit baseline and repeat `--source` for alternatives. These examples illustrate the proposed interface with synthetic paths.
 
 ```powershell
-.\Anima.exe inspect --game-root ".\Game" --path "textures\test\road.dds"
-.\Anima.exe inspect --base ".\PackA" --path "textures\test\road.dds"
+.\Anima.exe compare --base ".\Base" --source ".\PackA" --source ".\PackB"
+.\Anima.exe compare --game-root ".\Game" --source ".\PackA" --source ".\PackB"
 ```
 
-Use exactly one root. The game root contains `Data`. The standalone base contains the relative asset tree directly. Never silently switch to a different install. Validate the root, reject absolute or escaping asset paths and read only the requested file. Selecting a game root alone cannot prove that MO2 is active.
+The standalone base contains the asset tree directly. The game root contains Data, which can be virtual when launched through MO2. Do not infer an active profile from the root or fall back to another install. Compare disabled or uninstalled packs without enabling or reordering them.
 
-For a visible loose file, report the normalized relative path, byte count and SHA-256 digest. Report provider and profile separately, using `unknown` when unverified. Distinguish unreadable files and invalid inputs from a missing loose path, which stays `unresolved`. Read the profile-visible plugin list where available. Label partial lists and unavailable information explicitly. Do not parse plugin records or infer an archive winner in 1A.
+1. Enumerate DDS files only in the supplied alternatives. For a single file require an unambiguous Data-relative path or an explicit mapping. Normalize slash direction and case for Windows matching. Reject unsafe paths and avoid following links or junctions. Flag ambiguous collisions within a source.
+2. Look up the union of candidate paths against the baseline. Hash files as needed. Return a deterministic JSON report with the baseline first, then each source in input order. Keep origin, normalized path, size and SHA-256 separate. Unknown provider names stay unknown.
+3. Distinguish identical and different content, absence from an individual source, an unresolved baseline and a read failure. Include candidate-only paths. A missing loose baseline cannot establish that an asset is new. Flag obvious companion maps and gaps without silently borrowing maps from another pack.
 
-| Isolated check | Expected evidence |
-| --- | --- |
-| Inspect a standalone fixture and a known virtual-only path through MO2 | Size and digest match independent references. A direct run outside MO2 cannot see the virtual-only loose file in the game root. |
-| Reverse two loose providers and relaunch | Digest switches to the other provider with a different test payload. |
-| Change plugin order alone and relaunch | Observed plugin order changes while the loose digest stays fixed. |
-| Switch disposable profiles and relaunch | The diagnostic reflects the new profile's known inputs even if its name is unknown. |
-| Request a missing loose file, an invalid root or an escaping path | Absence stays unresolved. Invalid requests fail clearly. |
-| Exit and restore the test setup | Anima leaves the game, profiles, inputs and Overwrite untouched. Account separately for intentional changes to disposable fixtures. |
+**Checkpoint.** Compare one source and then two against an explicit base. Include a shared path with different bytes, equal bytes from distinct sources, a candidate-only file and a missing normal. Change one source under the same name and verify the other and baseline stay unchanged. Check a virtual-only baseline and reversed loose priority against independent hashes in an isolated MO2 setup. Preserve a working loose-only commit before archive integration.
 
-Use synthetic xUnit tests in CI and a brief sanitized Windows result for MO2 behavior. Document build and launch steps with the first implementation. Leave the UI, viewer launches, archives, project storage and exports to later phases.
+#### 1B.2 · Archive inputs and active winners
 
-### Compare only what the user drops
+- **Plugin names.** The 1A reader assumes UTF-8. [MO2's writer](https://github.com/ModOrganizer2/modorganizer-game_gamebryo/blob/master/src/creation/creationgameplugins.cpp) can use the Windows system encoding. Handle non-ASCII names before matching plugins to archives. Test UTF-8 and a representative Windows code page with accented names and enabled order. If decoding is uncertain, flag it and avoid claiming an archive winner.
+- **Candidate archive.** Review the reader's dependencies and distribution terms before adoption. Index an explicit SSE BSA or one inside a supplied mod folder. Stream requested entries only. Preserve archive and member identity, validate paths and compare selected bytes with an independent reference. Never unpack into game Data.
+- **Active baseline.** Check visible loose files first. Determine applicable archives from effective settings, implicit content and enabled plugin order. The partial plugin list from 1A alone is insufficient. Never resolve by folder enumeration order. Verify a loose override, two competing active archives in both orders, an inactive archive and an archive-only path. Keep uncertain cases unresolved and reserve **new** for verified absence from the applicable sources.
 
-- Accept extracted mod roots, including disabled mods, and SSE BSAs. For a single DDS, ask for its relative path if ambiguous. Normalize the paths across all dropped sources and compare each against the baseline, including paths unique to a candidate. Collapse equal bytes in the view while retaining each provider's identity.
-- In 1B, index SSE archive entries and read only requested files for preview, hashing or export. If no loose file is visible, check applicable archives using game settings and effective plugin order, including implicit content. Test competing and inactive archives. Mark uncertain results unresolved and reserve **new** for verified absence. Never unpack an entire installed mod into Data. For installers with choices, start from the selected installed variant. Leave full FOMOD handling and RAR support until there is demand.
+An explicitly supplied BSA is a comparison source even if the game never loads it. Report archive reading and active priority separately. Neither requires a writer. Leave download containers to 1E and start from an installed variant for FOMOD choices.
+
+### Phase 1C · Visual selection
+
 - Show the baseline first, alternatives alongside it and the source of each panel. Synchronize pan and zoom. Group obvious companion maps and flag missing or uncertain matches. Avoid silently mixing alternatives.
 - Offer a view limited to new or changed comparisons. Display accepted, rejected, undecided and excluded items. Support search, tags and notes. Review folder, category and provider defaults before applying them. Preserve explicit choices and locks.
 
@@ -114,7 +124,7 @@ Keep several eligible looks, pin one to a specific NPC and record exclusions wit
 ## Implementation choices
 
 - **Comparison UI.** Build Anima's own selection controls over the same lookup logic as the command line. WPF is provisional. Keep TextureCompare as a design reference. Its tagged modules missed custom paths and companion maps. Only startup was verified in the packaged executable. Avoid incorporating its code without permission.
-- **Archive reader.** Mutagen streamed a selected entry in 0B. Before adopting it in 1B, review its GPL-3.0-only package terms, distribution compatibility and dependencies. Defer the choice of reader until that review.
+- **Archive reader.** Mutagen streamed a selected entry in 0B. Before adopting it in 1B.2, review its GPL-3.0-only package terms, distribution compatibility and dependencies. Defer the choice of reader until that review.
 - **Rendering.** Keep NIFDiff external. Consider a small adapter or upstream change if a reproducible gap warrants it. Defer forks and a custom renderer.
 
 [Project overview](README.md) · [Contributor guidance](AGENTS.md)
