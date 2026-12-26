@@ -1,23 +1,31 @@
 # Anima
 
-Anima is a planned visual toolkit for Skyrim Special Edition. It brings NPC appearance management and texture comparison into one application. Both workspaces share the same asset catalog, previews and review history.
+Anima is a planned Windows toolkit for comparing Skyrim Special Edition textures and managing NPC appearance. Its first goal is to let you compare what Skyrim uses today with a mod you have not installed.
 
-**Status** • Design and tool evaluation. The repository contains the plan and a reproducible trial for existing tools. There is no installable Anima build yet.
+**Project status** · The repository foundation is in place. [Phase 0B](https://github.com/Gradyglenn41/Anima/issues/2) tests existing viewers and archive readers on Windows. There is no installable Anima build yet.
 
-## Two workspaces, one project
+## The first workflow
 
-| Workspace | What you can plan | How choices are used |
-|---|---|---|
-| **Characters** | Categorize BodySlide presets, compare skin sets on the same NPC, review hair, eyes and overlays, and record compatibility rules. | Keep several compatible looks. Prepare NPC distribution preferences for SynthEBD and OBody. |
-| **Materials** | Compare landscapes, architecture, equipment, flora, creatures and clutter. Inspect textures alone, on their meshes and in matched game views. | Choose a default material and, when supported, a seasonal or regional exception. Prepare a removable Mod Organizer 2 (MO2) override. |
+1. Launch Anima from Mod Organizer 2 (MO2) like any other executable. When working outside MO2, choose a base folder.
+2. Drop in mod folders or Skyrim SE archives. Compare a texture with the current winner without changing the active profile.
+3. Keep the current choice, pick a replacement, or defer the decision. Review related maps together and hide duplicates.
+4. Save the project. Build a separate, removable **loose-file override** containing the approved replacements. Reopen it later to review only what changed.
 
-**Example.** Compare two stone finishes on one farmhouse, then see how the chosen stone meets the road in winter. In the same project, compare two skin sets on one NPC under the same light. The stone can have one default. Both skin sets can stay in the approved pool for different characters.
+For example, compare three road surfaces, keep the existing stone and replace only the dirt. When a fourth pack arrives, previous decisions should still be there.
 
-Skin selection belongs in Characters. Selecting a skin for one NPC must never replace the default textures for everyone else.
+## Two workspaces
+
+| Workspace | What you review | Result |
+| --- | --- | --- |
+| [Materials](ROADMAP.md#materials) | Landscapes, architecture, equipment, flora, creatures and clutter in matched views | A default material and supported seasonal or regional exceptions |
+| [Characters](ROADMAP.md#characters) | BodySlide presets, skin sets, hair, eyes, overlays and NPC compatibility | Multiple approved looks, individual choices and distribution preferences for SynthEBD and OBody |
+
+Both workspaces share the catalog, previews and review history. Changing one NPC's skin must never replace everyone's textures.
 
 ## Start here
 
-1. Read the [roadmap](ROADMAP.md) for the intended workflow and milestones.
-2. Run the [NIFDiff and TextureCompare trial](docs/TOOL_TRIAL.md) before building a custom viewer or forking either project. The first decision is how much existing software can handle.
+- [Roadmap and tracked work](ROADMAP.md)
+- [Windows trial for NIFDiff, TextureCompare and BSA reading](docs/TOOL_TRIAL.md)
+- [Development workflow and local checks](AGENTS.md)
 
-Keep game assets, mod archives, generated previews, machine-specific paths and personal load orders local. Use synthetic examples or assets with redistribution permission in public contributions.
+The repository is public. Keep personal projects, game files, captures, archives, machine paths and load orders outside Git.
