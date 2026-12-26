@@ -2,7 +2,7 @@
 
 Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. Its read-only commands inspect a loose file or compare alternatives through Mod Organizer 2 (MO2) or against a standalone asset tree.
 
-The [Phase 1B engine](docs/PHASE_1B.md) is available now. The [Phase 1C desktop viewer](ROADMAP.md#phase-1c) is next.
+The [Phase 1C desktop viewer](docs/PHASE_1C.md) uses the [comparison engine](docs/PHASE_1B.md) in process. Compare DDS images and choose a provider for each map. Decisions last until the viewer closes. There is no project save or export yet.
 
 ## Build and test
 
@@ -12,9 +12,27 @@ Use Windows x64 and the .NET 10 SDK. Run these commands from the repository root
 dotnet build Anima.slnx -c Release
 dotnet test Anima.slnx -c Release --no-build
 dotnet publish src/Anima -c Release -o artifacts/release
+dotnet publish src/Anima.Viewer -c Release -o artifacts/viewer
 ~~~
 
-Keep the publish directory together. The executable requires the x64 .NET 10 runtime. The SDK includes it.
+Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Runtime. The Windows SDK for .NET 10 includes it.
+
+## Compare visually
+
+~~~powershell
+.\artifacts\viewer\Anima.Viewer.exe
+.\artifacts\viewer\Anima.Viewer.exe --base ".\Base" --source ".\PackA" --source ".\PackB" --only "textures\test\road.dds"
+.\artifacts\viewer\Anima.Viewer.exe --base ".\Base" --source ".\Pack.bsa" --source ".\alternate.dds" --path "textures\test\road.dds"
+~~~
+
+1. Choose **Set base** for the folder containing the textures tree. Drop one or more mod folders, SSE BSAs or DDS files onto the window. Confirm a relative target for each individual DDS. The viewer uses `--only` as a starting selection. Other paths stay available.
+2. Search by path or choose a provider. **Changes & unknowns** reads hashes across the current source scope. Use the arrows to page through pairs of alternatives. Scroll to zoom, drag to pan and click the zoom value to reset. Hover over source names and hashes for details.
+3. Use **Check** to read a companion within that provider. Choose a source in the sidebar to restrict map navigation to that source. Inspect and decide each map individually. **Defaults** previews pending choices before applying them.
+4. Use **Refresh** after editing or replacing inputs. Review any changed sources. Changing the baseline starts a fresh review.
+
+**Through MO2**, add the published Anima.Viewer.exe as an executable, set **Start in** to its directory and use <code>--game-root "D:\Example\Game"</code> with the actual managed game root containing Data. Launch it under the desired profile, then drop candidates. Only loose files visible to that process establish the baseline. A missing loose file remains unresolved.
+
+Try Release first. If startup fails on an affected MO2 setup, use <code>dotnet publish src/Anima.Viewer -c MO2 -o artifacts/viewer-mo2</code> and point MO2 at the separate Anima.Viewer.exe in that folder. This opts the app host out of hardware shadow-stack protection. Leave system settings alone.
 
 ## Inspect one file
 
@@ -55,13 +73,13 @@ Exit 0 means the comparison ran, including differences and unresolved rows. Exit
 .\artifacts\release\Anima.exe compare --game-root ".\Game" --game-ini ".\Profile\Skyrim.ini" --source ".\Pack"
 ~~~
 
-- **Alternatives.** Supply a BSA directly or inside a folder. Each archive has its own source ID and each result retains the member path. A folder's loose match is identified by `shadowedBy`. Use `--only` to restrict results to one candidate path. Otherwise all candidate DDS paths are requested. Indexing reads names and comparison streams selected bytes without extracting to disk.
+- **Alternatives.** Supply a BSA directly or inside a folder. Each archive has its own source ID and each result retains the member path. A folder's loose match is identified by `shadowedBy`. Use `--only` to restrict results to one candidate path. An explicit miss reports a diagnostic on stderr and keeps the empty JSON result and exit meaning. Otherwise all candidate DDS paths are requested. Indexing reads names and comparison streams selected bytes without extracting to disk.
 - **Standalone baseline.** Supply BSA names relative to the base in increasing priority. A loose file wins, then the last listed archive containing the member. Unlisted archives are ignored. This models an explicitly selected stack.
 - **Game baseline.** Use `--game-ini` with a known effective settings file to discover possible archive matches. The report separates INI, implicit and enabled-plugin evidence. Negative IDs refer to indexed baseline archives. Anima cannot verify the entire active order yet. A loose miss remains `unresolved` even with matching archives.
 
 See [Windows comparison results, sample JSON and distribution considerations](docs/PHASE_1B.md).
 
-## Run through MO2
+## Run the CLI through MO2
 
 1. Add an executable in MO2. Set **Binary** to the published Anima.exe and **Start in** to its directory.
 2. Set **Arguments** to <code>inspect --game-root "D:\Example\Game" --path "textures\test\road.dds" --pause</code> with the actual managed game root and asset path.
@@ -101,6 +119,6 @@ Copyright © 2026 Anima contributors.
 
 You may redistribute and modify Anima under the [GNU General Public License, version 3 only](LICENSE) as published by the Free Software Foundation (SPDX identifier `GPL-3.0-only`). Anima comes without warranty, including any implied warranty of merchantability or fitness for a particular purpose.
 
-Third-party components retain their own licenses. Anima uses [Mutagen.Bethesda.Core 0.55.0](https://www.nuget.org/packages/Mutagen.Bethesda.Core/0.55.0) for selective SSE archive reads. The project license grants no rights to redistribute game or mod assets.
+Third-party components retain their own licenses. Anima uses [Mutagen.Bethesda.Core 0.55.0](https://www.nuget.org/packages/Mutagen.Bethesda.Core/0.55.0) for selective SSE archive reads and [Pfim 0.11.4](https://www.nuget.org/packages/Pfim/0.11.4) under the [MIT license](src/Anima.Viewer/Pfim-LICENSE.txt) for DDS previews. The project license grants no rights to redistribute game or mod assets.
 
 Before distributing binaries, check the exact direct and transitive dependencies, include the license and required notices, and provide the corresponding source and build instructions for that version. See the [release checklist](ROADMAP.md#distribution).

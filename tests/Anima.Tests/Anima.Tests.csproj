@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/Anima.Viewer/Anima.Viewer.csproj" />
     <ProjectReference Include="..\..\src\Anima\Anima.csproj" />
   </ItemGroup>
 

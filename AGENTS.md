@@ -1,6 +1,6 @@
 # Working on Anima
 
-Start with the [roadmap](ROADMAP.md#phase-1c), [issue #5](https://github.com/Gradyglenn41/Anima/issues/5) and [1B results](docs/PHASE_1B.md). Next is **1C, visual selection**. The CLI already handles folders, mapped DDS files and SSE BSA candidates. Effective game archive order remains open in [#4](https://github.com/Gradyglenn41/Anima/issues/4) and can proceed independently.
+Start with the [roadmap](ROADMAP.md#phase-1c), [issue #5](https://github.com/Gradyglenn41/Anima/issues/5) and [1B results](docs/PHASE_1B.md). See the [Phase 1C viewer results](docs/PHASE_1C.md) for current coverage. The CLI already handles folders, mapped DDS files and SSE BSA candidates. Effective game archive order remains open in [#4](https://github.com/Gradyglenn41/Anima/issues/4) and can proceed independently.
 
 ## Working agreement
 

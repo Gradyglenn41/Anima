@@ -95,4 +95,18 @@ public class ArchiveTests
         }
         finally { temp.Delete(true); }
     }
+
+    [Fact]
+    public void CompanionCollisionIsAmbiguousAndReviewRequiresExactMember()
+    {
+        var source = Archive(1, new Member("Textures/Road.dds", 7),
+            new Member("Textures/Road_N.dds", 8), new Member("textures/road_n.dds", 9));
+        Assert.Equal("ambiguous", source.Companion(Road, true));
+        byte[]? data = null;
+        var sample = source.Lookup(Road, bytes => data = bytes);
+        Assert.Equal(new byte[] { 7 }, data);
+        Assert.Equal("Textures/Road.dds", sample.Member);
+        var decision = new Decision("Selected", source.Provider, sample);
+        Assert.False(Review.Matches(decision, source.Provider, sample with { Member = Road }));
+    }
 }

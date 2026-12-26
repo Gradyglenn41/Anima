@@ -30,7 +30,7 @@ public static class Program
         try
         {
             if (args is ["compare", ..])
-                return Compare(args, output);
+                return Compare(args, output, error);
 
             var (mode, root, path) = args switch
             {
@@ -68,7 +68,7 @@ public static class Program
         "Anima.exe compare (--game-root <game> [--game-ini <ini>] | --base <root> [--base-archive <relative.bsa>] ...) " +
         "--source <folder|file.dds|file.bsa> [--path <relative>] ... [--only <relative.dds>] [--pause]";
 
-    private static int Compare(string[] args, TextWriter output)
+    private static int Compare(string[] args, TextWriter output, TextWriter error)
     {
         string? root = null;
         bool game = false;
@@ -110,6 +110,8 @@ public static class Program
             throw new ArgumentException(CompareUsage);
         var report = Comparison.Compare(root, game, sources, only, archives, ini);
         output.WriteLine(JsonSerializer.Serialize(report, JsonSerializerOptions.Web));
+        if (only != null && report.Textures.Length == 0)
+            error.WriteLine("No matching candidate path for --only.");
         return report.HasErrors ? 3 : 0;
     }
 }

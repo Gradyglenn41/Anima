@@ -145,4 +145,114 @@ public sealed class ComparisonTests : IDisposable
         Assert.Equal(2, Run("--source", file, "--path", "../road.dds", "--base", Base));
         Assert.Equal(2, Run("--base", Base));
     }
+
+    [Fact]
+    public void ExplicitMissIsReportedSeparatelyFromUnresolvedBaseline()
+    {
+        Put(A, Road);
+        using var error = new StringWriter();
+        using var output = new StringWriter();
+        string[] args = ["compare", "--base", Base, "--source", A, "--only"];
+        Assert.Equal(0, Program.Run([.. args, "absent.dds"], output, error));
+        Assert.Contains("No matching candidate", error.ToString());
+        using var json = JsonDocument.Parse(output.ToString());
+        Assert.Equal(0, json.RootElement.GetProperty("textures").GetArrayLength());
+        error.GetStringBuilder().Clear();
+        Assert.Equal(0, Program.Run([.. args, Road], TextWriter.Null, error));
+        Assert.Equal("", error.ToString());
+    }
+
+    [Fact]
+    public void VerificationRequiresReadableCompanionInSameProvider()
+    {
+        string file = Put(A, Road);
+        string normal = Put(A, "textures/road_n.dds");
+        Put(B, Road);
+        var indexed = TextureSource.Index([new(A), new(B), new(file, Road)]);
+        Assert.Equal("unchecked", indexed[0].Companion(Road));
+        Assert.Equal("unchecked", indexed[2].Companion(Road, true));
+        Assert.Equal("missing", indexed[1].Companion(Road, true));
+        using (File.Open(normal, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal("unreadable", indexed[0].Companion(Road, true));
+        Assert.Equal("verified", indexed[0].Companion(Road, true));
+        Put(A, "textures/road_msn.dds");
+        Assert.Equal("ambiguous", TextureSource.Index([new(A)])[0].Companion(Road, true));
+    }
+
+    [Fact]
+    public void ReviewTracksBytesAndSourceThroughReindex()
+    {
+        Put(A, Road);
+        Put(B, Road);
+        var source = TextureSource.Index([new(A)])[0];
+        byte[]? bytes = null;
+        var sample = source.Lookup(Road, b => bytes = b);
+        Assert.Equal("abc"u8.ToArray(), bytes);
+        var decision = new Decision("Selected", source.Provider, sample);
+        var again = TextureSource.Index([new(B), new(A)], 4);
+        Assert.Equal(6, again[1].Provider.Id);
+        Assert.False(Review.Matches(decision, again[0].Provider, again[0].Lookup(Road)));
+        Assert.True(Review.Matches(decision, again[1].Provider, again[1].Lookup(Road)));
+        Put(A, Road, "xyz");
+        Assert.False(Review.Matches(decision, again[1].Provider, again[1].Lookup(Road)));
+    }
+
+    [Fact]
+    public void DefaultsRespectExplicitDeferredExcludedAndLockedPaths()
+    {
+        var review = new Review();
+        var a = new Provider(1, A, "folder");
+        var b = new Provider(2, B, "folder");
+        review.Choose(Road, new("Selected", a, new(1, "visible", 3, "abc")));
+        review.Choose("later", new("Deferred"));
+        review.ToggleExclusion("skip", b);
+        review.Apply(["locked", "open"], a);
+        review.ToggleLock("locked");
+        review.Choose("locked", null);
+        review.Apply([Road, "later", "skip", "locked", "open"], b);
+        Assert.Equal(a, review.Get(Road)?.Source);
+        Assert.Equal("Deferred", review.Get("later")?.Action);
+        Assert.Null(review.Get("skip"));
+        Assert.Equal(a, review.Get("locked")?.Source);
+        Assert.Equal(b, review.Get("open")?.Source);
+        Assert.Null(review.Get("open")?.Reviewed);
+        review.ToggleLock("locked");
+        review.Choose("locked", null);
+        Assert.Null(review.Get("locked"));
+    }
+
+    [Fact]
+    public void PreviewUsesOpaqueRgbAndDoesNotReusePixelsOnFailure()
+    {
+        // Single 4x4 BC1 block with every texel pointing at a red RGB565 endpoint.
+        var bytes = new byte[136];
+        void Field(int offset, uint value) => BitConverter.GetBytes(value).CopyTo(bytes, offset);
+        "DDS "u8.CopyTo(bytes);
+        Field(4, 124);
+        Field(8, 0x81007);
+        Field(12, 4);
+        Field(16, 4);
+        Field(20, 8);
+        Field(76, 32);
+        Field(80, 4);
+        "DXT1"u8.CopyTo(bytes.AsSpan(84));
+        Field(108, 0x1000);
+        Field(128, 0xf800);
+        string file = Put(Base, Road);
+        File.WriteAllBytes(file, bytes);
+        var preview = Viewer.Preview.Load(Road, Base, null);
+        Assert.NotNull(preview.Image);
+        Assert.True(preview.Image.IsFrozen);
+        byte[] pixels = new byte[64];
+        preview.Image.CopyPixels(pixels, 16, 0);
+        Assert.Equal(0, pixels[0]);
+        Assert.True(pixels[2] >= 248);
+        Field(16, 16384);
+        File.WriteAllBytes(file, bytes);
+        var unsupported = Viewer.Preview.Load(Road, Base, null);
+        Assert.Null(unsupported.Image);
+        Assert.Contains("Unsupported", unsupported.Detail);
+        Put(Base, Road, "broken");
+        Assert.Null(Viewer.Preview.Load(Road, Base, null).Image);
+    }
 }

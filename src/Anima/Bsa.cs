@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Archives;
 using Mutagen.Bethesda.Archives.Exceptions;
@@ -21,13 +20,13 @@ internal static class Bsa
         return reader.Files;
     }
 
-    public static LooseFile Read(IArchiveFile member)
+    public static LooseFile Read(IArchiveFile member, Action<byte[]>? capture = null)
     {
         using var stream = member.AsStream();
-        byte[] digest = SHA256.HashData(stream);
+        var file = Inspector.Hash(stream, member.Path, member.Size, capture);
         if (stream.Position != member.Size)
             throw new InvalidDataException("Incomplete BSA entry.");
-        return new(member.Path, member.Size, Convert.ToHexString(digest));
+        return file;
     }
 
     public static bool ReadFailure(Exception e) => e is ArchiveException or IOException or
