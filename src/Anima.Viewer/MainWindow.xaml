@@ -1,7 +1,7 @@
 <Window x:Class="Anima.Viewer.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Anima  ·  Texture review"
- Width="1480" Height="930" MinWidth="920" MinHeight="520" WindowStartupLocation="CenterScreen"
- FontFamily="Segoe UI" FontSize="13" Background="#10151D" Foreground="#EDF2FA" AllowDrop="True" Drop="DropFiles">
+ Width="1480" Height="930" MinWidth="990" MinHeight="630" WindowStartupLocation="CenterScreen"
+ FontFamily="Segoe UI" FontSize="13" Background="#10151D" Foreground="#EDF2FA" PreviewKeyDown="Shortcut" AllowDrop="True" Drop="DropFiles">
  <DockPanel Background="#10151D">
   <Border DockPanel.Dock="Top" Background="#171F2B" Padding="20,14" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1">
    <DockPanel>
@@ -24,51 +24,107 @@
     <TextBlock Name="Status" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Text="Drop a texture pack here"/>
    </DockPanel>
   </Border>
-  <Border DockPanel.Dock="Left" Width="238" Background="#151D28" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0" Padding="12,20">
-   <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Name="Count" Text="TEXTURES" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="7,0,0,14"/>
-    <ComboBox Name="Filter" DockPanel.Dock="Top" SelectionChanged="ChangeFilter" Margin="0,0,0,8" ToolTip="Filter by source"/>
-    <TextBlock Text="Search paths" DockPanel.Dock="Top" Margin="5,4,0,6" Foreground="{StaticResource Muted}"/>
-    <TextBox Name="Search" Margin="0,0,0,8" DockPanel.Dock="Top" TextChanged="SearchPaths" Padding="8" ToolTip="Search by filename or relative path"/>
-    <CheckBox Name="Changes" DockPanel.Dock="Top" Click="ScanChanges" Content="Changes &amp; unknowns" ToolTip="Read hashes for all candidate paths. Refresh after input changes." Margin="3,0,0,5"/>
-    <CheckBox Name="HideSame" DockPanel.Dock="Top" Click="Redisplay" Content="Hide identical" Margin="3,0,0,8"/>
-    <CheckBox Name="HideRejected" DockPanel.Dock="Top" Click="Redisplay" Content="Hide excluded" Margin="3,0,0,8"/>
-    <ListBox Name="Files" SelectionChanged="Navigate" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
-     <ListBox.ItemTemplate>
-      <DataTemplate>
-       <StackPanel Margin="2,6" ToolTip="{Binding Key}">
-        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-        <TextBlock Text="{Binding Folder}" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-       </StackPanel>
-      </DataTemplate>
-     </ListBox.ItemTemplate>
-    </ListBox>
-   </DockPanel>
+  <Border DockPanel.Dock="Left" Width="226" Background="#151D28" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0" Padding="14">
+   <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Name="Sidebar">
+     <TextBlock Text="REVIEW QUEUE" Foreground="{StaticResource Mint}" FontWeight="SemiBold" Margin="2,4,0,8"/>
+     <ComboBox Name="Queue" SelectionChanged="QueueChanged"/>
+     <TextBlock Text="Search paths" Margin="2,14,0,5" Foreground="{StaticResource Muted}"/>
+     <TextBox Name="Search" TextChanged="ScopeChanged" Padding="8"/>
+     <TextBlock Text="Provider" Margin="2,12,0,5" Foreground="{StaticResource Muted}"/>
+     <ComboBox Name="Filter" SelectionChanged="ScopeChanged"/>
+     <TextBlock Text="Folder" Margin="2,12,0,5" Foreground="{StaticResource Muted}"/>
+     <ComboBox Name="Folder" SelectionChanged="ScopeChanged" MaxDropDownHeight="340"/>
+     <Button Name="Scan" Margin="0,12,0,0" Content="Scan scope" Click="ScanScope" ToolTip="Compare all maps in this category, folder, search and provider scope"/>
+     <TextBlock Name="ScanInfo" Margin="2,6,0,6" Foreground="{StaticResource Muted}" FontSize="12"/>
+     <Separator Margin="0,5,0,10"/>
+     <DockPanel Margin="2,2,2,7">
+      <TextBlock Text="Done / sets" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="11"/>
+      <TextBlock Text="CATEGORIES" FontWeight="SemiBold" Foreground="{StaticResource Mint}"/>
+     </DockPanel>
+     <ListBox Name="Categories" Background="Transparent" BorderThickness="0" SelectionChanged="ScopeChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+      <ListBox.ItemTemplate>
+       <DataTemplate>
+        <DockPanel Margin="0,3">
+         <TextBlock DockPanel.Dock="Right" Text="{Binding Counts}" Foreground="{StaticResource Muted}" FontSize="12" ToolTip="{Binding Remaining}"/>
+         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+       </DataTemplate>
+      </ListBox.ItemTemplate>
+     </ListBox>
+     <Separator Margin="0,12"/>
+     <CheckBox Name="Auto" Content="Auto-advance" Margin="0,0,0,4"/>
+     <CheckBox Name="HideSame" Content="Collapse duplicates" Click="Redraw" IsChecked="True" Margin="0,0,0,4"/>
+     <CheckBox Name="HideRejected" Content="Hide excluded" Click="Redraw"/>
+    </StackPanel>
+   </ScrollViewer>
   </Border>
-  <DockPanel Margin="14,18,14,16">
-   <DockPanel DockPanel.Dock="Top" Margin="6,0,6,10">
-    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-     <Button Name="Previous" Content="‹" Click="PreviousPage" ToolTip="Previous alternatives"/>
-     <TextBlock Name="Page" Margin="5,0" VerticalAlignment="Center"/>
-     <Button Name="Next" Content="›" Click="NextPage" ToolTip="Next alternatives" Margin="3,0,16,0"/>
-     <TextBlock Text="Linked views" Foreground="{StaticResource Mint}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-     <Button Content="−" Click="ZoomOut"/><Button Name="Scale" Content="Fit" Click="Fit"/><Button Content="+" Click="ZoomIn"/>
+  <DockPanel Margin="15,14,15,10">
+   <DockPanel DockPanel.Dock="Top" Margin="3,0,3,12">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <TextBlock Text="Size" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="8,0"/>
+     <Slider Name="SizeSlider" Width="86" Minimum="88" Maximum="216" Value="132" VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="16" ValueChanged="ResizeTiles"/>
+     <Button Content="‹" Name="Previous" Margin="14,0,2,0" Click="PreviousPage"/>
+     <TextBlock Name="Page" VerticalAlignment="Center" Margin="4,0"/>
+     <Button Content="›" Name="Next" Click="NextPage"/>
+     <Button Name="Mode" Content="Inspect  ·  Space" Click="ToggleView" Margin="12,0,0,0"/>
     </StackPanel>
     <StackPanel>
-     <TextBlock Name="TitleLabel" Text="Compare textures" FontWeight="SemiBold" FontSize="23" TextTrimming="CharacterEllipsis"/>
-     <TextBlock Name="PathLabel" Text="Set a base, then drop folders, DDS files or SSE BSAs" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Name="Heading" Text="Needs review" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Name="Count" Margin="0,2,0,0" Foreground="{StaticResource Muted}" Text="Choose a base and drop folders, DDS files or SSE BSAs"/>
     </StackPanel>
    </DockPanel>
-   <DockPanel DockPanel.Dock="Bottom" Margin="3,12,3,0">
+   <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-     <Button Name="Defer" Content="Defer" Click="DeferPath"/>
-     <Button Name="Clear" Content="Clear" Click="ClearPath"/>
-     <Button Name="Lock" Content="Lock" Click="LockPath"/>
+     <Button Content="Undo" Click="Undo"/><Button Content="Redo" Click="Redo"/>
+     <Button Content="Defer  ·  D" Name="Defer" Click="DeferPath"/>
+     <Button Content="Clear" Name="Clear" Click="ClearPath"/>
+     <Button Content="Lock" Name="Lock" Click="LockPath"/>
     </StackPanel>
-    <TextBlock Name="DecisionLabel" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <TextBlock Name="DecisionLabel" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" VerticalAlignment="Center"/>
    </DockPanel>
-   <WrapPanel Name="Maps" DockPanel.Dock="Top" Margin="3,0,3,10"/>
-   <UniformGrid Name="Panes" Rows="1"/>
+   <Grid>
+    <DockPanel Name="Overview">
+     <UniformGrid Name="Headers" Rows="1" Margin="0,0,16,5" DockPanel.Dock="Top"/>
+     <ListBox Name="Files" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+       SelectionChanged="Navigate" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+       VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.CacheLength="0.3"
+       ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel">
+      <ListBox.ItemContainerStyle>
+       <Style TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template"><Setter.Value>
+         <ControlTemplate TargetType="ListBoxItem">
+          <Border Name="Outline" CornerRadius="8" BorderThickness="1" BorderBrush="#293444" Margin="0,2" Background="#161F2B">
+           <ContentPresenter/>
+          </Border>
+          <ControlTemplate.Triggers>
+           <Trigger Property="IsSelected" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="#75E3C2"/><Setter TargetName="Outline" Property="Background" Value="#203538"/></Trigger>
+          </ControlTemplate.Triggers>
+         </ControlTemplate>
+        </Setter.Value></Setter>
+       </Style>
+      </ListBox.ItemContainerStyle>
+      <ListBox.ItemTemplate>
+       <DataTemplate>
+        <Grid Loaded="RowLoaded" Unloaded="RowGone" DataContextChanged="RowChanged" MouseLeftButtonDown="RowClick"/>
+       </DataTemplate>
+      </ListBox.ItemTemplate>
+     </ListBox>
+    </DockPanel>
+    <DockPanel Name="Inspect" Visibility="Collapsed">
+     <DockPanel DockPanel.Dock="Top" Margin="5,2,5,10">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+       <CheckBox Name="ShowDetails" Content="Maps" Click="ShowMapControls" VerticalAlignment="Center" Margin="0,0,12,0"/>
+       <TextBlock Text="Linked views" VerticalAlignment="Center" Foreground="{StaticResource Mint}" Margin="0,0,10,0"/>
+       <Button Content="−" Click="ZoomOut"/><Button Name="Scale" Content="Fit" Click="Fit"/><Button Content="+" Click="ZoomIn"/>
+      </StackPanel>
+      <TextBlock Name="PathLabel" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+     <WrapPanel Name="Maps" DockPanel.Dock="Top" Margin="3,0,3,10"/>
+     <UniformGrid Name="Panes" Rows="1"/>
+    </DockPanel>
+   </Grid>
   </DockPanel>
  </DockPanel>
 </Window>
