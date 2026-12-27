@@ -48,6 +48,7 @@
      <TextBlock Text="Folder" Margin="2,12,0,5" Foreground="{StaticResource Muted}"/>
      <ComboBox Name="Folder" SelectionChanged="ScopeChanged" MaxDropDownHeight="340"/>
      <Button Name="Scan" Margin="0,8,0,0" Content="Scan scope" Click="ScanScope" ToolTip="Compare all maps in this category, folder, search and provider scope"/>
+     <Button Content="Review batch…" Margin="0,6,0,0" Click="ReviewBatch" ToolTip="Pending defaults in the current scan scope"/>
      <TextBlock Name="ScanInfo" Margin="2,4,0,2" Foreground="{StaticResource Muted}" FontSize="12"/>
      <Separator Margin="0,4,0,6"/>
      <DockPanel Margin="2,2,2,7">

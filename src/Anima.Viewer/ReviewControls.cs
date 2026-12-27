@@ -303,6 +303,7 @@ public partial class MainWindow
             review.Apply(eligible, source.Provider, (string)scope.SelectedItem);
             window.Close();
             FilterPaths(path);
+            Status.Text = "Pending only · choose Review batch to inspect and approve";
         });
         apply.Margin = new(0, 12, 0, 0);
         void RefreshList()
@@ -313,8 +314,8 @@ public partial class MainWindow
                 1 => r.Category == category,
                 _ => true
             })).Select(r => r.Key).ToArray();
-            eligible = all.Where(p => review.Eligible(p, source.Provider)).Order(StringComparer.Ordinal).ToArray();
-            summary.Text = $"{eligible.Length:N0} pending   ·   {all.Length - eligible.Length:N0} protected   ·   Each set still needs review";
+            eligible = all.Where(p => review.CanPropose(p, source.Provider, (string)scope.SelectedItem)).Order(StringComparer.Ordinal).ToArray();
+            summary.Text = $"{eligible.Length:N0} pending   ·   {all.Length - eligible.Length:N0} protected   ·   Review batch to approve";
             apply.IsEnabled = eligible.Length > 0;
             paths.ItemsSource = eligible;
         }

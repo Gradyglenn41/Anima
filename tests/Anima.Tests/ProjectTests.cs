@@ -310,4 +310,36 @@ public sealed class ProjectTests : IDisposable
         File.WriteAllText(FileName, "{\"version\":2}");
         Assert.Throws<InvalidDataException>(() => ProjectFile.Read(FileName));
     }
+
+    [Fact]
+    public void PendingScopesAreSpecificAndApprovalIsOneUndoablePage()
+    {
+        var opened = project.Open();
+        var a = opened.Sources[0].Provider;
+        var b = opened.Sources[1].Provider;
+        var review = new Review();
+        review.Apply(["tree"], a, "Category · Woods");
+        review.Apply(["tree"], b, "Folder only · Trees");
+        review.Apply(["tree", "road", "ice"], a, "Whole provider");
+        Assert.Equal(b, review.Get("tree")!.Source);
+        Proposal Read(string key) => Proposal.Read(opened.Rows.Single(r => r.Key == key), review.Get(key)!,
+            project.Root, false, false);
+        Assert.False(review.Approve([Read("road")], 2));
+        var page = new[] { Read("tree") };
+        Assert.True(review.Approve(page, 2));
+        Assert.True(review.Get("ice")!.Pending);
+        Assert.False(review.Get("tree")!.Pending);
+        var data = ProjectData.Capture("Saved", project.Root, false, opened.Sources, opened.Inputs,
+            review.Snapshot, project.View, 2, opened.Rows);
+        ProjectFile.Save(FileName, data, null);
+        Assert.True(Verified(ProjectFile.Read(FileName).Data.Open(), "tree"));
+        Assert.Equal("tree", review.Move(false));
+        Assert.True(review.Get("tree")!.Pending);
+        review.ToggleLock("tree");
+        Assert.False(review.Approve(page, 2));
+        review.ToggleLock("tree");
+        review.Defer("tree", 2);
+        Assert.False(review.Approve(page, 2));
+    }
+
 }
