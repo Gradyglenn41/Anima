@@ -86,6 +86,7 @@ public partial class MainWindow
         shortlist.Enter(null);
         relevant = null;
         batchCursor = null;
+        BatchNotice.Visibility = Visibility.Collapsed;
         review = next;
         review.Edited += MarkDirty;
         destination = digest = requested = null;
@@ -389,14 +390,14 @@ public partial class MainWindow
             FindScroll(Files)?.ScrollToVerticalOffset(view.Scroll);
         }
         finally { requested = null; updating = false; }
+    }
 
-        static ScrollViewer? FindScroll(DependencyObject node)
-        {
-            if (node is ScrollViewer viewer) return viewer;
-            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-                if (FindScroll(VisualTreeHelper.GetChild(node, i)) is { } child) return child;
-            return null;
-        }
+    private static ScrollViewer? FindScroll(DependencyObject node)
+    {
+        if (node is ScrollViewer viewer) return viewer;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            if (FindScroll(VisualTreeHelper.GetChild(node, i)) is { } child) return child;
+        return null;
     }
 
     private async void VerifyChoices()

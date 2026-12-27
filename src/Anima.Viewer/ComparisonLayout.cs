@@ -12,6 +12,8 @@ public partial class MainWindow
     private bool fullscreen;
     private WindowState previousState;
     private IInputElement? previousFocus;
+    private double previousScroll;
+    private TextureSet? previousRow;
     private WindowStyle previousStyle;
     private ResizeMode previousResize;
 
@@ -34,10 +36,15 @@ public partial class MainWindow
         fullscreen = enter;
         if (enter)
         {
+            previousRow = Selected;
+            previousScroll = scrollOffset;
             previousState = WindowState;
             previousStyle = WindowStyle;
             previousResize = ResizeMode;
             previousFocus = Keyboard.FocusedElement;
+            // A maximized framed window includes invisible resize borders.
+            // Re-maximize after removing the frame so Windows recomputes the bounds.
+            if (previousState == WindowState.Maximized) WindowState = WindowState.Normal;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Maximized;
@@ -52,6 +59,12 @@ public partial class MainWindow
             LayoutChrome();
             if (previousFocus != null) Keyboard.Focus(previousFocus);
             previousFocus = null;
+            if (previousRow == Selected)
+            {
+                Files.UpdateLayout();
+                FindScroll(Files)?.ScrollToVerticalOffset(previousScroll);
+            }
+            previousRow = null;
         }
         Full.Content = enter ? "Exit  ·  Esc" : "Full  ·  F11";
         LayoutChrome();

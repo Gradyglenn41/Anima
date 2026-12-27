@@ -1,6 +1,6 @@
 # Working on Anima
 
-Next is **1D.5 · Flexible visual comparisons** in [#31](https://github.com/Gradyglenn41/Anima/issues/31), including [preview profiling · #32](https://github.com/Gradyglenn41/Anima/issues/32). Read the [phase plan](ROADMAP.md#phase-1d5), [1D.4 findings and corrections](docs/PHASE_1D4.md), [build safeguards](docs/PHASE_1D2.md) and [viewer workflow](README.md#compare-visually). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
+[1D.5 · Flexible visual comparisons](docs/PHASE_1D5.md) is under review in [#31](https://github.com/Gradyglenn41/Anima/issues/31), including [preview profiling · #32](https://github.com/Gradyglenn41/Anima/issues/32). Read the [phase plan](ROADMAP.md#phase-1d5), [1D.4 findings and corrections](docs/PHASE_1D4.md), [build safeguards](docs/PHASE_1D2.md) and [viewer workflow](README.md#compare-visually). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
 
 ## Working agreement
 

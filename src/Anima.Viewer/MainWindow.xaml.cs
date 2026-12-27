@@ -687,9 +687,8 @@ public partial class MainWindow : Window
             {
                 if (!area.IsMouseCaptured || anchor == null) return;
                 var next = e.GetPosition(area);
-                offset += next - anchor.Value;
+                Pan(next - anchor.Value);
                 anchor = next;
-                TransformImages();
             };
             area.MouseLeftButtonUp += (_, _) => area.ReleaseMouseCapture();
         }
@@ -704,6 +703,12 @@ public partial class MainWindow : Window
         card.Children.Add(area);
         Panes.Children.Add(new Border { Child = card, CornerRadius = new(9), Margin = new(4),
             Background = ColorOf("#1B2532"), BorderBrush = ColorOf(CurrentPick(currentPath!)?.Identity == p.Provider.Identity ? "#75E3C2" : "#344053"), BorderThickness = new(1) });
+    }
+
+    private void Pan(Vector delta)
+    {
+        offset += delta;
+        TransformImages();
     }
 
     private void Zoom(double factor)

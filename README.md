@@ -30,10 +30,14 @@ Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Ru
    - **Competing providers** finds sets covered by multiple candidates, even before scanning.
    - **Baseline differences** finds a verified change against Current, including a single replacement. **Unscanned** means the comparison is incomplete. **Identical** requires matching complete sets.
    - **Needs attention** includes stale, blocked, incomplete and unresolved work. **All textures** includes every set in scope. Queues may overlap.
-3. The left column is current. Choose **Keep** or **Select** for a whole set. A choice includes the same provider's unambiguous, readable companions. A warning or pending proposal needs attention. A mapped DDS carries no sibling information. Hover over the map count or warning to see membership and known gaps.
-4. Use **Pin** and the page arrows for large provider lists. Uncheck **Collapse duplicates** to expand equal sets. On entry to a focused queue, the first comparison helps choose the columns. Current, saved picks and new or changed providers take priority. The numbers stay fixed as you move. Use the page arrows for additional providers, or **All providers** to remove a provider filter.
-5. Double-click a row or press Space for **Inspect**. Use the wheel to zoom, drag to pan and click the zoom value to fit. Open **Maps** for an individual map and **Use map** for a deliberate exception. Remove that exception to follow the set again. **Defaults** previews pending suggestions only.
+3. Current always occupies the first slot, even when the winner is unresolved. Choose **Keep** or **Select** for a whole set. A choice includes the same provider's unambiguous, readable companions. A warning or pending proposal needs attention. A mapped DDS carries no sibling information. Hover over the map count or warning to see membership and known gaps.
+4. Choose **Panes** for two through six total slots, including Current. The default is four. Use **Pin** and the page arrows for large provider lists. Earlier pins stay in place as space allows. When there are more pins than fixed slots, remaining pins lead the rotating alternatives. A provider filter gives a direct pair. Uncheck **Collapse duplicates** to expand equal sets. On entry to a focused queue, the first comparison helps choose the columns. Current, saved picks and new or changed providers take priority. The numbers stay fixed as you move. Use the page arrows for additional providers, or **All providers** to remove a provider filter.
+5. Double-click a row or press Space for **Inspect**. Press **F11** for fullscreen and **Esc** to return. Use the wheel to zoom, drag to pan and click the zoom value to fit. Open **Maps** for an individual map and **Use map** for a deliberate exception. Remove that exception to follow the set again. **Defaults** previews pending suggestions only.
 6. **Refresh** after changing inputs. An unavailable provider keeps its previous paths without providing cached bytes. Restore the source and retry **Refresh**, or choose the failed top-level input under **Provider** and use **Locate unavailable input**. A nested archive belongs to its folder. Anima verifies the relocated source before counting its selections as resolved. Changing the baseline starts a fresh review.
+
+**Shortlist.** In Inspect, **Hide** removes just that alternative for the current comparison. The other visible panes grow to fill the space. Use **Hidden** to restore one or all. Changing sets or leaving Inspect clears the temporary list. Hiding never approves a choice or changes exclusions. The keyboard numbers follow the visible labels. Use **Exclude** only for a project decision. Return to Overview for sidebar controls on compact displays.
+
+**Preview quality.** A mip is a lower-resolution image already in the DDS. Inspect shows the displayed and original sizes. Zoom to request more detail. **Scaled** indicates downsampling after decode. Six panes can show up to 2K at fit and 4K on zoom. Use two panes for supported 8K detail. A project keeps pane count and pins, not hidden candidates or decoded images. [Windows measurements and limits](docs/PHASE_1D5.md) cover memory and fallback costs.
 
 **Map exceptions.** Both **Select set** and **Use map** recheck the displayed source and current baseline. If either changes, refresh and inspect the result again. For example, select a road from one pack and deliberately use a matching normal from another. The first pack still reports its missing normal, but the combined choice can count as resolved. Undo or remove the exception to restore the original gap. A competing normal type stays pending.
 
@@ -62,7 +66,8 @@ Export streams approved files, including companions above 128 MiB. Image preview
 
 | Shortcut outside text entry | Action |
 | --- | --- |
-| 1–4 | Choose the labeled column, including current on 1 |
+| F11 / Esc | Toggle fullscreen / leave fullscreen |
+| 1–6 | Choose the labeled column, including current on 1 |
 | Up / Down | Move between sets |
 | Space | Toggle Overview and Inspect |
 | D | Defer the set |
