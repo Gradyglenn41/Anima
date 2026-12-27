@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace Anima.Viewer;
 
@@ -9,7 +10,7 @@ public partial class MainWindow
     private Review review = new();
     private string? currentPath;
     private readonly List<Preview> visiblePreviews = [];
-    private readonly Dictionary<int, string> verified = [];
+    private bool choosing;
 
     private static Button ActionButton(string text, Action run, bool enabled = true)
     {
@@ -18,174 +19,265 @@ public partial class MainWindow
         return button;
     }
 
-    private void ShowMaps(string path)
+    private void Shortcut(object sender, KeyEventArgs e)
     {
-        verified.Clear();
-        string stem = TextureSource.Stem(path);
-        foreach (string suffix in new[] { "", "_n", "_msn", "_s", "_sk", "_g", "_m", "_p", "_h" })
+        if (indexing || choosing || Keyboard.FocusedElement is TextBox or ComboBox || e.IsRepeat && e.Key is not (Key.Up or Key.Down)) return;
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Z or Key.Y)
+            History(e.Key == Key.Y);
+        else if (Keyboard.Modifiers != ModifierKeys.None || Selected is not TextureSet row) return;
+        else if (e.Key == Key.Space) SetInspect(!Inspect.IsVisible);
+        else if (e.Key == Key.D) DeferPath(this, e);
+        else if (e.Key is Key.Up or Key.Down)
         {
-            string key = stem + suffix + ".dds";
-            if (!sources.Any(s => s.Contains(key) && (SelectedSource == null || s == SelectedSource))) continue;
-            var button = ActionButton(TextureSource.MapRole(key), () =>
-            {
-                indexing = true;
-                Search.Clear();
-                StopScan();
-                indexing = false;
-                FilterPaths(key);
-            });
-            if (key == path) button.Style = (Style)FindResource("Primary");
-            button.ToolTip = key;
-            Maps.Children.Add(button);
+            Files.SelectedIndex = Math.Clamp(Files.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, Files.Items.Count - 1);
+            Files.ScrollIntoView(Selected);
         }
+        else if (e.Key is >= Key.D1 and <= Key.D4)
+        {
+            var columns = Columns();
+            int index = e.Key - Key.D1;
+            if (index < columns.Length) SelectBundle(row, columns[index]);
+        }
+        else return;
+        e.Handled = true;
     }
 
-    private void RenderCards()
+    private string Summary(TextureSet row)
     {
-        if (currentPath == null || visiblePreviews.Count == 0) return;
-        Panes.Children.Clear();
-        images.Clear();
-        string? baseline = visiblePreviews[0].Sample.Sha256;
-        int hidden = 0;
-        foreach (var preview in visiblePreviews)
+        var d = review.Get(row.Key);
+        List<string> parts = [];
+        if (Stale(row)) parts.Add("Changed · review again");
+        if (IsNew(row)) parts.Add("New alternative");
+        if (d != null)
         {
-            if (preview.Provider.Id != 0 &&
-                ((HideSame.IsChecked == true && baseline != null && baseline == preview.Sample.Sha256) ||
-                 (HideRejected.IsChecked == true && review.Excluded(currentPath, preview.Provider))))
-            {
-                hidden++;
-                continue;
-            }
-            Draw(preview, baseline);
+            parts.Add(d.Action + (d.Source == null ? "" : " · " + ShortName(d.Source.Origin)));
+            if (d.Exceptions.Count > 0) parts.Add($"{d.Exceptions.Count} map override(s)");
+            if (d.Action != "Deferred" && d.SelectionWarning is string warning)
+                parts.Add(warning == "Pending" ? warning : $"Pending · {warning}");
+            if (d.Locked) parts.Add("Locked");
         }
-        TransformImages();
-        UpdateDecision();
-        Status.Text = Warnings + (hidden > 0 ? $"{hidden} hidden on this page" :
-            "Scroll to zoom    ·    Drag to pan    ·    Click the zoom value to fit");
+        if (parts.Count == 0) parts.Add(row.Results.Count == 0 ? "Unchecked" : Identical(row) ? "Identical set" : "Undecided");
+        return string.Join("    ·    ", parts);
     }
 
     private void UpdateDecision()
     {
-        var choice = currentPath == null ? null : review.Get(currentPath);
-        bool unlocked = currentPath != null && choice?.Locked != true;
-        Defer.IsEnabled = unlocked && visiblePreviews.Count > 0;
-        Clear.IsEnabled = unlocked && choice != null;
-        Lock.IsEnabled = choice != null;
-        Lock.Content = unlocked || choice == null ? "Lock" : "Unlock";
-        string text = currentPath == null ? "" : choice?.Action ?? "Undecided";
-        bool warning = false;
-        if (choice?.Source is Provider source)
-        {
-            text += $"   ·   {ShortName(source.Origin)}";
-            var preview = visiblePreviews.FirstOrDefault(p => p.Provider.Origin == source.Origin && p.Provider.Kind == source.Kind);
-            if (choice.Pending) text += "   ·   Pending review";
-            else if (preview != null && !Review.Matches(choice, preview.Provider, preview.Sample))
-            {
-                text += "   ·   Changed or unavailable — review again";
-                warning = true;
-            }
-            else if (visiblePreviews.Count != 0 && choice.BaselineHash != visiblePreviews[0].Sample.Sha256)
-            {
-                text += "   ·   Baseline changed — review again";
-                warning = true;
-            }
-            else if (preview == null) text += "   ·   Source outside view or missing";
-        }
-        if (choice?.Locked == true) text += "   ·   Locked";
-        DecisionLabel.Text = text;
-        DecisionLabel.ToolTip = text;
-        DecisionLabel.Foreground = ColorOf(warning ? "#FFC184" : choice == null ? "#A3B0C4" : "#75E3C2");
-        Progress.Text = $"{review.ReviewedCount:N0} reviewed   /   {items.Length:N0} paths";
+        var row = Selected;
+        var d = row == null ? null : review.Get(row.Key);
+        bool unlocked = d?.Locked != true;
+        Lock.Content = unlocked ? "Lock" : "Unlock";
+        Lock.IsEnabled = d != null;
+        Defer.IsEnabled = row != null && unlocked;
+        Clear.IsEnabled = d != null && unlocked;
+        Mode.IsEnabled = row != null;
+        DecisionLabel.Text = row == null ? "" : Summary(row);
+        DecisionLabel.ToolTip = d == null ? null : string.Join("\n", d.Included().Select(pair =>
+            $"{pair.Key} · {pair.Value.Source?.Origin}\n{pair.Value.Reviewed?.Member} {pair.Value.Reviewed?.Sha256}"));
+        DecisionLabel.Foreground = ColorOf(row != null && Stale(row) ? "#FFBF81" : "#75E3C2");
     }
 
-    private void SetChoice(Decision? decision)
+    private async void SelectBundle(TextureSet row, int id, string? path = null, Preview? map = null)
     {
-        if (currentPath == null) return;
-        if (decision?.Reviewed != null)
-            decision = decision with { BaselineHash = visiblePreviews[0].Sample.Sha256 };
-        review.Choose(currentPath, decision);
-        RenderCards();
+        if (choosing || indexing || root == null || review.Get(row.Key)?.Locked == true) return;
+        if (scan != null) { Status.Text = "Wait for the scan or cancel it before selecting"; return; }
+        if (id != 0 && !row.Sources.ContainsKey(id)) { Status.Text = "No provider in this column"; return; }
+        Files.SelectedItem = row;
+        if (!row.Results.TryGetValue(id, out var seen) || !row.Results.TryGetValue(0, out var before))
+        {
+            Status.Text = "Wait for the preview before choosing";
+            return;
+        }
+        if (review.Excluded(row.Key, seen.Source)) return;
+        if (path == null ? !seen.Included.Any() : map?.Image == null || currentPath != path) return;
+        var prior = review.Get(row.Key);
+        choosing = true;
+        int ticket = revision;
+        string baseRoot = root;
+        try
+        {
+            var checkedPair = await Task.Run(() => row.Recheck(baseRoot, before, seen, path, map?.Sample));
+            if (ticket != revision || Selected != row || scan != null || review.Get(row.Key) != prior) return;
+            if (checkedPair == null)
+            {
+                row.Changed = true;
+                Changed(row);
+                Status.Text = "Source changed since preview · refresh and review";
+                return;
+            }
+            var (current, pick) = checkedPair.Value;
+            if (path != null)
+            {
+                review.Override(row.Key, path, new("Exception", pick.Source, pick.Maps[path],
+                    BaselineHash: current.Hash(path)));
+                Changed(row);
+                return;
+            }
+            if (pick.PreviewPath == null || pick.Hash(pick.PreviewPath) is not string hash ||
+                !thumbnails.ContainsKey(hash) && !visiblePreviews.Any(p => p.Image != null && p.Sample.Sha256 == hash))
+            {
+                Status.Text = "Open a readable preview before choosing";
+                return;
+            }
+            review.Pick(row.Key, pick, current, generation);
+            row.Changed = false;
+            previous.Remove(row.Key);
+            Changed(row, advance: true);
+        }
+        catch (Exception) { Status.Text = "Could not verify selection · refresh"; }
+        finally { choosing = false; }
     }
 
-    private void DeferPath(object sender, RoutedEventArgs e) => SetChoice(new("Deferred"));
-    private void ClearPath(object sender, RoutedEventArgs e) => SetChoice(null);
+    private void Changed(TextureSet row, bool advance = false)
+    {
+        if (advance && Auto.IsChecked == true && Selected == row)
+        {
+            int index = Files.SelectedIndex;
+            var next = Files.Items.Cast<TextureSet>().Skip(index + 1).FirstOrDefault(Matches);
+            FilterPaths(next?.Key);
+            return;
+        }
+        UpdateCounts();
+        RefreshStats(Files.Items.Count);
+        UpdateDecision();
+        foreach (var grid in realized.Where(g => g.DataContext == row).ToArray()) Populate(grid);
+        if (Inspect.IsVisible && Selected == row) RenderCards();
+    }
+
+    private void History(bool forward)
+    {
+        string? key = review.Move(forward);
+        if (key != null) FilterPaths(key);
+    }
+    private void Undo(object sender, RoutedEventArgs e) => History(false);
+    private void Redo(object sender, RoutedEventArgs e) => History(true);
+    private void DeferPath(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not TextureSet row || review.Get(row.Key)?.Locked == true) return;
+        review.Defer(row.Key, generation);
+        Changed(row, true);
+    }
+    private void ClearPath(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not TextureSet row) return;
+        review.Choose(row.Key, null);
+        Changed(row);
+    }
     private void LockPath(object sender, RoutedEventArgs e)
     {
-        if (currentPath == null) return;
-        review.ToggleLock(currentPath);
+        if (Selected is not TextureSet row) return;
+        review.ToggleLock(row.Key);
+        Changed(row);
+    }
+
+    private Provider? CurrentPick(string path) => Selected == null ? null :
+        review.Get(Selected.Key)?.Included().GetValueOrDefault(path)?.Source;
+
+    private void ShowMapControls(object sender, RoutedEventArgs e)
+    {
+        if (Selected == null) return;
+        ShowMaps(Selected);
         RenderCards();
+    }
+
+    private void ShowMaps(TextureSet row)
+    {
+        Maps.Children.Clear();
+        if (ShowDetails.IsChecked != true) return;
+        foreach (string path in row.Paths)
+        {
+            if (!row.Sources.Values.Any(s => s.Contains(path)) &&
+                !(row.Results.GetValueOrDefault(0)?.Maps.ContainsKey(path) ?? false)) continue;
+            string name = TextureSource.MapRole(path);
+            if (CurrentPick(path) is Provider chosen)
+                name += $"  ·  {(chosen.Id == 0 ? "Current" : ShortName(chosen.Origin))}";
+            var map = ActionButton(name, () => ShowPath(row, path));
+            if (path == currentPath) map.Style = (Style)FindResource("Primary");
+            map.ToolTip = path;
+            Maps.Children.Add(map);
+        }
+        if (currentPath != null && review.Get(row.Key)?.Exceptions.ContainsKey(currentPath) == true)
+            Maps.Children.Add(ActionButton("Remove exception", () =>
+            {
+                review.Override(row.Key, currentPath, null);
+                Changed(row);
+            }));
+    }
+
+    private void RenderCards()
+    {
+        if (currentPath == null || Selected is not TextureSet row) return;
+        ShowMaps(row);
+        Panes.Children.Clear();
+        images.Clear();
+        var shown = new List<Bundle>();
+        foreach (var preview in visiblePreviews)
+        {
+            if (!row.Results.TryGetValue(preview.Provider.Id, out var data))
+            {
+                Panes.Children.Add(Center("No provider for this set"));
+                continue;
+            }
+            if (HideRejected.IsChecked == true && review.Excluded(row.Key, data.Source))
+            {
+                Panes.Children.Add(Center("Excluded"));
+                continue;
+            }
+            if (HideSame.IsChecked == true && shown.Any(data.Duplicate))
+            {
+                Panes.Children.Add(Center("Duplicate · expand in sidebar"));
+                continue;
+            }
+            shown.Add(data);
+            Draw(preview, row.Results[0].Hash(currentPath));
+        }
+        TransformImages();
+        UpdateDecision();
+        Status.Text = "Wheel to zoom   ·   Drag to pan   ·   Maps for exceptions   ·   Turn off duplicate collapse to see every provider";
     }
 
     private Panel Actions(Preview preview)
     {
-        string path = currentPath!;
-        Provider provider = preview.Provider;
-        var choice = review.Get(path);
-        bool current = provider.Id == 0;
-        bool excluded = review.Excluded(path, provider);
-        bool unlocked = choice?.Locked != true;
+        var row = Selected!;
+        var path = currentPath!;
+        var provider = preview.Provider;
+        int id = provider.Id;
+        var data = row.Results[id];
+        bool excluded = review.Excluded(row.Key, provider);
+        bool unlocked = review.Get(row.Key)?.Locked != true;
         var controls = new StackPanel { Margin = new(10, 0, 10, 10) };
-        var row = new WrapPanel();
-        var select = ActionButton(current ? "Keep current" : "Select",
-            () => SetChoice(new(current ? "Kept" : "Selected", provider, preview.Sample)),
-            unlocked && preview.Image != null && !excluded);
-        if (choice?.Source?.Origin == provider.Origin) select.Style = (Style)FindResource("Primary");
-        row.Children.Add(select);
-        if (current)
+        string note = data.Warning ?? (row.NormalDiffers(data) ? "Normal differs" : $"{data.Maps.Count} maps verified");
+        var status = Label(note, data.Warning == null ? "#75E3C2" : "#FFC184");
+        status.ToolTip = Describe(row, data);
+        controls.Children.Add(status);
+        var buttons = new WrapPanel { Margin = new(0, 7, 0, 0) };
+        var select = ActionButton(id == 0 ? "Keep set" : "Select set", () => SelectBundle(row, id),
+            unlocked && !excluded && data.Included.Any());
+        if (review.Get(row.Key) is { Pending: false } d && d.Source?.Origin == provider.Origin) select.Style = (Style)FindResource("Primary");
+        buttons.Children.Add(select);
+        if (ShowDetails.IsChecked == true)
         {
-            var note = Label("   Loose baseline   ·   RGB preview", "#A3B0C4", 12);
-            controls.Children.Add(note);
+            var exception = ActionButton("Use map", () => SelectBundle(row, id, path, preview),
+                unlocked && !excluded && preview.Image != null && preview.Sample.Sha256 == data.Hash(path));
+            if (CurrentPick(path)?.Origin == provider.Origin) exception.Style = (Style)FindResource("Primary");
+            buttons.Children.Add(exception);
         }
-        else
+        if (id != 0)
         {
-            var source = sources[provider.Id - 1];
-            string state = verified.GetValueOrDefault(provider.Id) ?? source.Companion(path);
-            string companion = TextureSource.MapRole(path) == "base" ? "Normal" : "Base";
-            var check = new DockPanel { Margin = new(3, 0, 3, 6) };
-            if (state == "unchecked" && provider.Kind != "dds")
+            buttons.Children.Add(ActionButton(excluded ? "Restore" : "Exclude", () =>
             {
-                var button = ActionButton("Check", () => CheckMap(source, path));
-                button.Padding = new(7, 2, 7, 2);
-                DockPanel.SetDock(button, Dock.Right);
-                check.Children.Add(button);
-            }
-            var status = Label($"{companion}  ·  {state}", state switch
-            {
-                "verified" => "#75E3C2", "unchecked" => "#A3B0C4", _ => "#FFC184"
-            }, 12);
-            status.ToolTip = provider.Kind == "dds" ? "Only this DDS was mapped." :
-                "Checks readability in this source only. Inspect each map before choosing it.";
-            check.Children.Add(status);
-            controls.Children.Add(check);
-            row.Children.Add(ActionButton(excluded ? "Restore" : "Exclude", () =>
-            {
-                review.ToggleExclusion(path, provider);
-                RenderCards();
-            }, unlocked && choice?.Source?.Origin != provider.Origin));
-            row.Children.Add(ActionButton("Defaults…", () => Defaults(source, path)));
+                review.ToggleExclusion(row.Key, provider);
+                Changed(row);
+            }, unlocked && review.Get(row.Key)?.Source?.Origin != provider.Origin));
+            buttons.Children.Add(ActionButton("Defaults…", () => Defaults(row.Sources[id], row.Key)));
         }
-        controls.Children.Add(row);
+        controls.Children.Add(buttons);
         return controls;
-    }
-
-    private async void CheckMap(TextureSource source, string path)
-    {
-        int ticket = revision;
-        verified[source.Provider.Id] = "checking…";
-        RenderCards();
-        string state;
-        try { state = await Task.Run(() => source.Companion(path, verify: true)); }
-        catch (Exception) { state = "unreadable"; }
-        if (ticket != revision) return;
-        verified[source.Provider.Id] = state;
-        RenderCards();
     }
 
     private void Defaults(TextureSource source, string path)
     {
         string folder = Path.GetDirectoryName(path) ?? "";
-        string[] parts = path.Split('\\');
-        string category = string.Join('\\', parts.Take(Math.Min(parts.Length - 1, parts[0] == "textures" ? 2 : 1)));
+        string category = Selected!.Category;
         var window = new Window
         {
             Owner = this, Width = 620, Height = 490, WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -206,19 +298,19 @@ public partial class MainWindow
         {
             review.Apply(eligible, source.Provider);
             window.Close();
-            RenderCards();
+            FilterPaths(path);
         });
         apply.Margin = new(0, 12, 0, 0);
         void RefreshList()
         {
-            var all = source.Paths.Where(p => scope.SelectedIndex switch
+            var all = items.Where(r => r.Sources.ContainsKey(source.Provider.Id) && (scope.SelectedIndex switch
             {
-                0 => Path.GetDirectoryName(p) == folder,
-                1 => category.Length == 0 ? Path.GetDirectoryName(p) == "" : p.StartsWith(category + "\\", StringComparison.Ordinal),
+                0 => r.Folder == folder,
+                1 => r.Category == category,
                 _ => true
-            }).ToArray();
+            })).Select(r => r.Key).ToArray();
             eligible = all.Where(p => review.Eligible(p, source.Provider)).Order(StringComparer.Ordinal).ToArray();
-            summary.Text = $"{eligible.Length:N0} pending   ·   {all.Length - eligible.Length:N0} protected   ·   Each map still needs review";
+            summary.Text = $"{eligible.Length:N0} pending   ·   {all.Length - eligible.Length:N0} protected   ·   Each set still needs review";
             apply.IsEnabled = eligible.Length > 0;
             paths.ItemsSource = eligible;
         }

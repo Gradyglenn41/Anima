@@ -65,6 +65,62 @@ internal sealed class TextureSource(Provider provider)
         return result;
     }
 
+    // Refresh inputs independently. Keep unavailable names for review, never old
+    // archive handles, file entries or bytes. The CLI and new drops still fail fast.
+    internal static List<TextureSource> Refresh(IReadOnlyList<Candidate> inputs, List<TextureSource> previous)
+    {
+        var roots = previous.Where(s => s.Provider.Parent == null).ToArray();
+        if (roots.Length != inputs.Count) throw new InvalidOperationException("Input list changed");
+        var children = previous.ToLookup(s => s.Provider.Parent);
+        List<TextureSource> result = [];
+        for (int i = 0; i < inputs.Count; i++)
+        {
+            var old = roots[i];
+            int parent = result.Count + 1;
+            List<TextureSource> fresh;
+            try { fresh = Index([inputs[i]], result.Count); }
+            catch (Exception e) when (Bsa.ReadFailure(e))
+            {
+                fresh = [];
+            }
+
+            result.Add(fresh.Count == 0 || fresh[0].Provider.Error != null
+                ? Unavailable(old, parent, null) : fresh[0]);
+            // A relocated folder has new child origins. Never transfer a pick
+            // to a different archive on the strength of its filename alone.
+            if (result[parent - 1].Provider.Origin != old.Provider.Origin)
+            {
+                result.AddRange(fresh.Skip(1));
+                continue;
+            }
+            var archives = fresh.Skip(1).ToDictionary(s => s.Provider.Origin, StringComparer.Ordinal);
+            foreach (var child in children[old.Provider.Id])
+            {
+                int id = result.Count + 1;
+                if (!archives.Remove(child.Provider.Origin, out var indexed) || indexed.Provider.Error != null)
+                    result.Add(Unavailable(child, id, parent));
+                else
+                {
+                    indexed.Provider = indexed.Provider with { Id = id };
+                    result.Add(indexed);
+                }
+            }
+            foreach (var added in archives.Values)
+            {
+                added.Provider = added.Provider with { Id = result.Count + 1 };
+                result.Add(added);
+            }
+        }
+        return result;
+    }
+
+    private static TextureSource Unavailable(TextureSource old, int id, int? parent)
+    {
+        var source = new TextureSource(old.Provider with { Id = id, Parent = parent, Error = "unavailable" });
+        foreach (string path in old.Paths) source.files.Add(path, null);
+        return source;
+    }
+
     public static TextureSource FromArchive(string file, int id, int? parent = null)
     {
         var source = new TextureSource(new(id, file, "bsa", parent));
