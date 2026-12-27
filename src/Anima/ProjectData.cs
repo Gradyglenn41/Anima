@@ -8,6 +8,7 @@ internal record ProjectView(string Queue, string Category, string Folder, string
     Guid Filter, Guid Pin, int Page, string? Focus, double Scroll, double Size,
     bool Collapse, bool HideExcluded, bool Advance, bool Inspect, bool Maps, string? Map)
 {
+    public int Panes { get; init; } = 4;
     public Guid[]? Columns { get; init; }
     public BatchCursor? Batch { get; init; }
     public static ProjectView Start => new("Needs review", "All categories", "", "", default, default,
@@ -88,7 +89,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
         static bool Digest(string? hash) => hash is { Length: 64 } && hash.All(char.IsAsciiHexDigit);
         Require(!string.IsNullOrWhiteSpace(Name) && Name.Length <= 255 && !Name.Any(char.IsControl) &&
             Generation is >= 0 and < int.MaxValue && View.Size is >= 88 and <= 216 &&
-            View.Scroll >= 0 && double.IsFinite(View.Scroll) && View.Page >= 0);
+            View.Scroll >= 0 && double.IsFinite(View.Scroll) && View.Page >= 0 && View.Panes is >= 2 and <= 6);
         Require(View.Queue != null && View.Category != null && View.Search != null && View.Folder != null);
         Location(Root);
         if (Game) Require(Path.GetFileName(Root).Equals("Data", StringComparison.OrdinalIgnoreCase));

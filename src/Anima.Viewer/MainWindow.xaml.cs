@@ -26,6 +26,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        PaneCount.ItemsSource = Enumerable.Range(2, 5);
+        PaneCount.SelectedItem = paneCount;
+        SizeChanged += (_, _) => LayoutChrome();
         Queue.ItemsSource = Queues;
         Queue.SelectedIndex = 0;
         UpdateDecision();
@@ -460,7 +463,7 @@ public partial class MainWindow : Window
             strict && pick == null ? "No matching candidate path" :
             items.Length == 0 ? "Set a base, then drop folders, mapped DDS files or SSE archives" :
             pick == null ? "No matches · scan this scope or change filters" :
-            "1–4  Select column     ↑ ↓  Move     Space  Inspect     D  Defer     Ctrl+Z / Y  Undo / Redo";
+            "1–6  Select column     ↑ ↓  Move     Space  Inspect     D  Defer     Ctrl+Z / Y  Undo / Redo";
         if (matched) RestorePosition(resume!);
         else OpenSelected();
     }
@@ -492,47 +495,6 @@ public partial class MainWindow : Window
     private int[]? relevant;
     private int[][] columnPages = [[0]];
     private int[] Columns() => columnPages[Math.Clamp(page, 0, columnPages.Length - 1)];
-
-    private void UpdateHeaders()
-    {
-        Headers.Children.Clear();
-        int[] available = sources.Where(s => s.Paths.Any()).Select(s => s.Provider.Id).ToArray();
-        columnPages = ProviderColumns.Pages(available, relevant ?? [], pin, FilterId);
-        page = Math.Clamp(page, 0, columnPages.Length - 1);
-        int[] ids = Columns();
-        Previous.IsEnabled = page > 0;
-        Next.IsEnabled = page + 1 < columnPages.Length;
-        var others = (relevant ?? []).Except(ids).Intersect(available).ToArray();
-        Page.Text = $"{page + 1} / {columnPages.Length}" + (others.Length > 0 ? $"  ·  +{others.Length} relevant" : "");
-        Page.ToolTip = others.Length == 0 ? "Page through all providers" :
-            "Relevant on other pages: " + string.Join(", ", others.Select(i => ShortName(sources[i - 1].Provider.Origin)));
-        int number = 0;
-        foreach (int id in ids)
-        {
-            var title = new DockPanel { Margin = new(7, 4, 7, 4) };
-            var provider = id == 0 ? null : sources[id - 1].Provider;
-            if (provider != null && FilterId == 0)
-            {
-                var button = ActionButton(pin == id ? "Unpin" : "Pin", () =>
-                {
-                    NavigationChanged();
-                    pin = pin == id ? 0 : id;
-                    page = 0;
-                    Redraw();
-                });
-                button.Padding = new(7, 3, 7, 3);
-                DockPanel.SetDock(button, Dock.Right);
-                title.Children.Add(button);
-            }
-            string name = provider == null ? "Current" : $"{id:00}  {ShortName(provider.Origin)}";
-            if (provider?.Error != null) name = "Unavailable · " + name;
-            var text = Label($"{++number}    {name}", id == 0 ? "#75E3C2" : "#C6BEFF", 14);
-            text.FontWeight = FontWeights.SemiBold;
-            text.ToolTip = provider?.Origin ?? root;
-            title.Children.Add(text);
-            Headers.Children.Add(title);
-        }
-    }
 
     private void ClearPreview()
     {
@@ -568,6 +530,7 @@ public partial class MainWindow : Window
         NavigationChanged();
         Overview.Visibility = inspect ? Visibility.Hidden : Visibility.Visible;
         Inspect.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
+        LayoutChrome();
         Mode.Content = inspect ? "Overview  ·  Space" : "Inspect  ·  Space";
         OpenSelected();
         if (!inspect) Redraw();
@@ -625,24 +588,16 @@ public partial class MainWindow : Window
         bool current = p.Provider.Id == 0;
         string color = current ? "#75E3C2" : "#B9AEFF";
         var card = new DockPanel();
-        var header = new StackPanel { Margin = new(15, 12, 15, 12) };
+        var header = ProviderHeading(p.Provider.Id, Panes.Children.Count + 1);
+        DockChild(card, header, Dock.Top);
         string comparison = baseline == null || p.Sample.Sha256 == null ? "Uncompared" :
             baseline == p.Sample.Sha256 ? "Identical" : "Different";
-        header.Children.Add(Label(current ? "BASELINE" : $"ALTERNATIVE   {p.Provider.Id:00}    /    {p.Provider.Kind.ToUpperInvariant()}    ·    {comparison}", color, 11));
-        var title = Label(current && game ? "Game Data · unknown provider" : ShortName(p.Provider.Origin), "#F0F3FA", 17);
-        title.FontWeight = FontWeights.SemiBold;
-        title.ToolTip = p.Sample.Member == null ? p.Provider.Origin : $"{p.Provider.Origin}\n{p.Sample.Member}";
-        header.Children.Add(title);
-        if (p.Provider.Parent is int parent && sources[parent - 1].Contains(currentPath!))
-            title.ToolTip += $"\nLoose path also indexed in source {parent:00}.";
-        DockPanel.SetDock(header, Dock.Top);
-        card.Children.Add(header);
         var actions = Actions(p);
         DockPanel.SetDock(actions, Dock.Bottom);
         card.Children.Add(actions);
-        var footer = new DockPanel { Margin = new(14, 11, 14, 11) };
-        var hash = Label(p.Sample.Sha256?[..12] ?? "", "#9FACBF", 12);
-        hash.ToolTip = p.Sample.Sha256;
+        var footer = new DockPanel { Margin = new(10, 4, 10, 4) };
+        var hash = Label(current ? "Current" : comparison, "#9FACBF", 12);
+        hash.ToolTip = p.Sample.Member == null ? p.Sample.Sha256 : $"{p.Sample.Member}\n{p.Sample.Sha256}";
         DockPanel.SetDock(hash, Dock.Right);
         footer.Children.Add(hash);
         var detail = Label(p.Image == null ? "Unavailable" : p.Detail, "#CBD5E3");
@@ -679,7 +634,7 @@ public partial class MainWindow : Window
             area.Children.Add(message);
         }
         card.Children.Add(area);
-        Panes.Children.Add(new Border { Child = card, CornerRadius = new(9), Margin = new(5, 0, 5, 0),
+        Panes.Children.Add(new Border { Child = card, CornerRadius = new(9), Margin = new(4),
             Background = ColorOf("#1B2532"), BorderBrush = ColorOf(CurrentPick(currentPath!)?.Identity == p.Provider.Identity ? "#75E3C2" : "#344053"), BorderThickness = new(1) });
     }
 

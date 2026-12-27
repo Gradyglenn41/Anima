@@ -38,10 +38,21 @@ internal static class ProviderColumns
             .Concat(Best(coverage)).Distinct().ToArray();
     }
 
-    public static int[][] Pages(int[] available, int[] relevant, int pin, int filter)
+    public static (int Columns, int Rows) Grid(int count) => count switch
+    {
+        <= 3 => (Math.Max(1, count), 1),
+        4 => (2, 2),
+        _ => (3, 2)
+    };
+
+    public static int[][] Pages(int[] available, int[] relevant, int pin, int filter, int panes = 4)
     {
         if (filter != 0) return [[0, filter]];
-        int count = pin == 0 ? 3 : 2;
+        if (panes is < 2 or > 6) throw new ArgumentOutOfRangeException(nameof(panes));
+        // In a pair a pin occupies the first page. Other providers stay reachable.
+        if (panes == 2 && pin != 0)
+            return Pages(available, [pin, .. relevant], 0, filter, panes);
+        int count = panes - (pin == 0 ? 1 : 2);
         var remaining = available.Where(id => id != pin).ToHashSet();
         var preferred = relevant.Where(remaining.Remove).ToArray();
         var pages = preferred.Chunk(count).Concat(available.Where(remaining.Contains).Chunk(count));

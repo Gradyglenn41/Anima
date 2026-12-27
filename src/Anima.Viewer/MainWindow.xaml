@@ -35,7 +35,7 @@
   </DataTemplate>
  </Window.Resources>
  <DockPanel Background="#10151D">
-  <Border DockPanel.Dock="Top" Background="#171F2B" Padding="20,14" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1">
+  <Border Name="InputsBar" DockPanel.Dock="Top" Background="#171F2B" Padding="20,14" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1">
    <DockPanel>
     <StackPanel Orientation="Horizontal">
      <Path Fill="{StaticResource Mint}" Data="M0,26 L14,0 28,26 20,26 14,14 8,26 Z M11,26 L14,20 17,26 Z" VerticalAlignment="Center"/>
@@ -50,7 +50,7 @@
     <TextBlock Name="RootLabel" Text="Choose a standalone base to begin" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
   </Border>
-  <DockPanel DockPanel.Dock="Top" Margin="20,7">
+  <DockPanel Name="ProjectBar" DockPanel.Dock="Top" Margin="20,7">
    <StackPanel Orientation="Horizontal">
     <Button Content="New" Click="NewProject" ToolTip="New project (Ctrl+N)"/>
     <Button Content="Open…" Click="ChooseProject" ToolTip="Open project (Ctrl+O)"/>
@@ -61,13 +61,13 @@
    <TextBlock Name="Verification" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
    <TextBlock Name="ProjectStatus" Margin="14,0" Text="Untitled" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{StaticResource Mint}"/>
   </DockPanel>
-  <Border DockPanel.Dock="Bottom" Padding="20,10" Background="#171F2B">
+  <Border Name="Footer" DockPanel.Dock="Bottom" Padding="20,10" Background="#171F2B">
    <DockPanel>
     <TextBlock Name="Progress" DockPanel.Dock="Right" Foreground="{StaticResource Mint}"/>
     <TextBlock Name="Status" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Text="Drop a texture pack here"/>
    </DockPanel>
   </Border>
-  <Border DockPanel.Dock="Left" Width="226" Background="#151D28" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0" Padding="12,10,5,10">
+  <Border Name="Filters" DockPanel.Dock="Left" Width="226" Background="#151D28" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0" Padding="12,10,5,10">
    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Name="Sidebar" Margin="0,0,14,0">
      <TextBlock Text="REVIEW QUEUE" Foreground="{StaticResource Mint}" FontWeight="SemiBold" Margin="2,4,0,8"/>
@@ -108,16 +108,19 @@
   <DockPanel Margin="15,14,15,10">
    <DockPanel DockPanel.Dock="Top" Margin="3,0,3,12">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-     <TextBlock Text="Size" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="8,0"/>
-     <Slider Name="SizeSlider" Width="86" Minimum="88" Maximum="216" Value="132" VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="16" ValueChanged="ResizeTiles"/>
+     <StackPanel Name="TileSize" Orientation="Horizontal"><TextBlock Text="Size" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="8,0"/>
+     <Slider Name="SizeSlider" Width="86" Minimum="88" Maximum="216" Value="132" VerticalAlignment="Center" IsSnapToTickEnabled="True" TickFrequency="16" ValueChanged="ResizeTiles"/></StackPanel>
+     <TextBlock Text="Panes" VerticalAlignment="Center" Margin="10,0,6,0" Foreground="{StaticResource Muted}"/>
+     <ComboBox Name="PaneCount" Width="74" SelectionChanged="ChangeCount" ToolTip="Maximum panes including Current"/>
      <Button Content="‹" Name="Previous" Margin="14,0,2,0" Click="PreviousPage"/>
-     <TextBlock Name="Page" VerticalAlignment="Center" Margin="4,0"/>
+     <TextBlock Name="Page" MaxWidth="98" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0"/>
      <Button Content="›" Name="Next" Click="NextPage"/>
-     <Button Name="Mode" Content="Inspect  ·  Space" Click="ToggleView" Margin="12,0,0,0"/>
+     <Button Name="Mode" Content="Inspect  ·  Space" Click="ToggleView" Margin="8,0,0,0"/>
+     <Button Name="Full" Content="Full  ·  F11" Click="ToggleFullscreen" Focusable="False"/>
     </StackPanel>
     <StackPanel>
      <TextBlock Name="Heading" Text="Needs review" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-     <TextBlock Name="Count" Margin="0,2,0,0" Foreground="{StaticResource Muted}" Text="Choose a base and drop folders, DDS files or SSE BSAs"/>
+     <TextBlock Name="Count" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" Foreground="{StaticResource Muted}" Text="Choose a base and drop folders, DDS files or SSE BSAs"/>
     </StackPanel>
    </DockPanel>
    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">

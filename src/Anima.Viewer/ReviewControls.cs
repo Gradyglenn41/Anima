@@ -21,6 +21,12 @@ public partial class MainWindow
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F11 || fullscreen && e.Key == Key.Escape)
+        {
+            if (!e.IsRepeat) Fullscreen(!fullscreen);
+            e.Handled = true;
+            return;
+        }
         if (ProjectShortcut(e)) return;
         if (indexing || choosing || Keyboard.FocusedElement is TextBox or ComboBox || e.IsRepeat && e.Key is not (Key.Up or Key.Down)) return;
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Z or Key.Y)
@@ -33,7 +39,7 @@ public partial class MainWindow
             Files.SelectedIndex = Math.Clamp(Files.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, Files.Items.Count - 1);
             Files.ScrollIntoView(Selected);
         }
-        else if (e.Key is >= Key.D1 and <= Key.D4)
+        else if (e.Key is >= Key.D1 and <= Key.D6)
         {
             var columns = Columns();
             int index = e.Key - Key.D1;
@@ -220,22 +226,23 @@ public partial class MainWindow
         ShowMaps(row);
         Panes.Children.Clear();
         images.Clear();
+        BeginGrid();
         var shown = new List<Bundle>();
         foreach (var preview in visiblePreviews)
         {
             if (!row.Results.TryGetValue(preview.Provider.Id, out var data))
             {
-                Panes.Children.Add(Center("No provider for this set"));
+                Placeholder(preview.Provider.Id, "No provider for this set");
                 continue;
             }
             if (HideRejected.IsChecked == true && review.Excluded(row.Key, data.Source))
             {
-                Panes.Children.Add(Center("Excluded"));
+                Placeholder(preview.Provider.Id, "Excluded");
                 continue;
             }
             if (HideSame.IsChecked == true && shown.Any(data.Duplicate))
             {
-                Panes.Children.Add(Center("Duplicate · expand in sidebar"));
+                Placeholder(preview.Provider.Id, "Duplicate · expand in sidebar");
                 continue;
             }
             shown.Add(data);
@@ -255,12 +262,12 @@ public partial class MainWindow
         var data = row.Results[id];
         bool excluded = review.Excluded(row.Key, provider);
         bool unlocked = review.Get(row.Key)?.Locked != true;
-        var controls = new StackPanel { Margin = new(10, 0, 10, 10) };
+        var controls = new StackPanel { Margin = new(8, 0, 8, 6) };
         string note = data.Warning ?? (row.NormalDiffers(data) ? "Normal differs" : $"{data.Maps.Count} maps verified");
         var status = Label(note, data.Warning == null ? "#75E3C2" : "#FFC184");
         status.ToolTip = Describe(row, data);
         controls.Children.Add(status);
-        var buttons = new WrapPanel { Margin = new(0, 7, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 3, 0, 0) };
         var select = ActionButton(id == 0 ? "Keep set" : "Select set", () => SelectBundle(row, id),
             unlocked && !excluded && data.Included.Any());
         if (review.Get(row.Key) is { Pending: false } d && d.Source?.Identity == provider.Identity) select.Style = (Style)FindResource("Primary");
@@ -281,7 +288,9 @@ public partial class MainWindow
             }, unlocked && review.Get(row.Key)?.Source?.Identity != provider.Identity));
             buttons.Children.Add(ActionButton("Defaults…", () => Defaults(row.Sources[id], row.Key)));
         }
-        controls.Children.Add(buttons);
+        foreach (Button button in buttons.Children) button.Padding = new(6, 4, 6, 4);
+        controls.Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Left, Child = buttons });
         return controls;
     }
 

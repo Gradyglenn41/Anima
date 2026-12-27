@@ -142,7 +142,7 @@ public partial class MainWindow
         ReferenceFor(FilterId), ReferenceFor(pin), page, Selected?.Key, scrollOffset, SizeSlider.Value,
         HideSame.IsChecked == true, HideRejected.IsChecked == true, Auto.IsChecked == true,
         Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath)) with {
-            Batch = batchCursor, Columns = relevant?.Select(ReferenceFor).ToArray()
+            Panes = paneCount, Batch = batchCursor, Columns = relevant?.Select(ReferenceFor).ToArray()
         };
 
     private async void SaveProject(object sender, RoutedEventArgs e) => await Save(false);
@@ -341,6 +341,8 @@ public partial class MainWindow
     private void RestoreView(ProjectView view)
     {
         updating = true;
+        paneCount = view.Panes;
+        PaneCount.SelectedItem = paneCount;
         batchCursor = view.Batch;
         relevant = view.Columns?.Select(Slot).Where(id => id > 0).ToArray();
         pin = Slot(view.Pin);
@@ -354,6 +356,7 @@ public partial class MainWindow
         ShowDetails.IsChecked = view.Maps;
         Overview.Visibility = Visibility.Visible;
         Inspect.Visibility = Visibility.Collapsed;
+        LayoutChrome();
         Mode.Content = "Inspect  ·  Space";
         BindSources(view.Filter, view.Folder, view.Category);
         // A hash-dependent queue may be empty until the first verification or scan.
