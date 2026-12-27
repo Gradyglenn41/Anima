@@ -6,6 +6,9 @@ internal record Decision(string Action, Provider? Source = null, Sample? Reviewe
     bool Locked = false, bool Pending = false, string? BaselineHash = null,
     Bundle? Group = null, Bundle? Baseline = null)
 {
+    public string? Hold { get; init; }
+    public BatchLane Lane => Hold switch { null => BatchLane.Pending, "Deferred" => BatchLane.Deferred, _ => BatchLane.Blocked };
+    public bool Deferred => Action == "Deferred" || Lane == BatchLane.Deferred;
     public string? Scope { get; init; }
     public int Generation { get; init; }
     public ImmutableDictionary<string, Decision> Exceptions { get; init; } =
@@ -17,6 +20,7 @@ internal record Decision(string Action, Provider? Source = null, Sample? Reviewe
     {
         get
         {
+            if (Hold != null) return Hold;
             if (Pending || Group == null) return "Pending";
             if (Exceptions.Count == 0) return Group.Warning;
             var maps = new Dictionary<string, Sample>(Group.Maps);
@@ -74,9 +78,48 @@ internal sealed class Review
     {
         if (!(forward ? redo : undo).TryPop(out var entry)) return null;
         (forward ? undo : redo).Push((entry.Key, state));
-        state = entry.Value;
+        // Diagnostics discovered while drawing the following page should not
+        // vanish when undoing the preceding approval.
+        var restored = entry.Value.Decisions;
+        foreach (var (key, current) in state.Decisions)
+            if (current.Lane == BatchLane.Blocked && restored.TryGetValue(key, out var old) &&
+                old == (current with { Hold = null }))
+                restored = restored.SetItem(key, current);
+        state = entry.Value with { Decisions = restored };
         Edited?.Invoke();
         return entry.Key;
+    }
+
+    public bool CanUndo => undo.Count != 0;
+    public bool CanRedo => redo.Count != 0;
+
+    // A blocked preview is diagnostic state, not a user edit in the undo stack.
+    public void Block(Proposal card)
+    {
+        if (card.Blocker == null || !ReferenceEquals(Get(card.Key), card.Pending) ||
+            !card.Pending.Pending || card.Pending.Hold != null) return;
+        state = state with { Decisions = state.Decisions.SetItem(card.Key, card.Pending with { Hold = card.Blocker }) };
+        Edited?.Invoke();
+    }
+
+    public void Postpone(string key)
+    {
+        if (Get(key) is { Pending: true, Locked: false, Exceptions.Count: 0 } d)
+            Choose(key, d with { Hold = "Deferred" });
+    }
+
+    public void Retry(IEnumerable<string> keys)
+    {
+        var next = state.Decisions;
+        string? first = null;
+        foreach (var key in keys)
+            if (Get(key) is { Pending: true, Hold: not null, Locked: false, Exceptions.Count: 0, Source: { } p } d &&
+                !Excluded(key, p))
+            {
+                first ??= key;
+                next = next.SetItem(key, d with { Hold = null });
+            }
+        if (first != null) Save(first, state with { Decisions = next });
     }
 
     public bool HasWork => state.Decisions.Count > 0 || state.Exclusions.Count > 0;
@@ -114,7 +157,7 @@ internal sealed class Review
     public void Defer(string key, int generation)
     {
         var d = Get(key) ?? new Decision("Deferred");
-        Choose(key, d with { Action = "Deferred", Generation = generation, Group = null, Baseline = null, Source = null, Scope = null, Pending = false });
+        Choose(key, d with { Action = "Deferred", Generation = generation, Group = null, Baseline = null, Source = null, Scope = null, Pending = false, Hold = null });
     }
 
     public void ToggleLock(string key)
@@ -134,7 +177,7 @@ internal sealed class Review
     }
 
     public bool Eligible(string key, Provider source) =>
-        !Excluded(key, source) && (Get(key) is null or { Pending: true, Locked: false, Exceptions.Count: 0 });
+        !Excluded(key, source) && (Get(key) is null or { Pending: true, Hold: null, Locked: false, Exceptions.Count: 0 });
 
     // More specific proposals survive later broad defaults. Equal scopes
     // can be revised until the user explicitly approves the page.
@@ -150,7 +193,7 @@ internal sealed class Review
 
     public bool Approve(IReadOnlyList<Proposal> page, int generation)
     {
-        if (page.Count == 0 || page.Select(p => p.Key).Distinct().Count() != page.Count) return false;
+        if (page.Count is 0 or > BatchQueue.Size || page.Select(p => p.Key).Distinct().Count() != page.Count) return false;
         var next = state.Decisions;
         foreach (var p in page)
         {

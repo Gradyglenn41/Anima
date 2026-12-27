@@ -344,10 +344,10 @@ public partial class MainWindow : Window
             case 0:
                 if (IsNew(row) || Stale(row)) return true;
                 if (!otherGame && decision == null && Identical(row)) return false;
-                return !Done(row) && decision?.Action != "Deferred";
+                return !Done(row) && decision?.Deferred != true;
             case 1: return IsNew(row);
             case 3: return Stale(row);
-            case 5: return decision?.Action == "Deferred";
+            case 5: return decision?.Deferred == true;
             case 6: return decision?.Group != null || decision?.Exceptions.Count > 0;
             case 8: return otherGame || row.Results.TryGetValue(0, out var current) && current.Hash(row.Base) == null;
             case 9: return true;

@@ -8,6 +8,7 @@ internal record Proposal(string Key, Decision Pending, Bundle Current, Bundle? P
         var current = row.Read(root, 0);
         var pick = source == null ? null : row.Read(root, source.Provider.Id);
         string? blocker = source == null || source.Provider.Error != null ? "Provider unavailable" :
+            row.MasksCurrent(current, null) ? "Disable previous output and refresh" :
             pick!.Warning ?? BaselineWarning(current, pick.Maps.Keys, game, mismatch);
         return new(row.Key, pending, current, pick, blocker);
     }

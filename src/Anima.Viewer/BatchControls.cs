@@ -22,85 +22,212 @@ public partial class MainWindow
         panel.Children.Add(child);
     }
 
+    private BatchCursor? batchCursor;
+
     private void ReviewBatch(object sender, RoutedEventArgs e)
     {
         if (root == null || indexing || restoring || choosing || scope.Length == 0) return;
         StopScan();
-        var rows = scope.Where(row => review.Get(row.Key) is { Pending: true, Source: { } p } &&
-            (FilterId == 0 || p.Reference == ReferenceFor(FilterId)) && review.Eligible(row.Key, p)).ToArray();
-        int guarded = scope.Count(r => review.Get(r.Key) is { Pending: false } or { Locked: true } or
-            { Exceptions.Count: > 0 } || review.Snapshot.Exclusions.Any(x => x.Key == r.Key) && review.Get(r.Key) == null);
-        int skipped = scope.Length - rows.Length - guarded;
-        const int size = 6;
-        int page = 0, pages = Math.Max(1, (rows.Length + size - 1) / size);
-        var body = new DockPanel { Margin = new(22) };
-        var window = ReviewWindow("Review batch", body);
-        var title = Label("Pending defaults", "#EDF2FA", 24);
-        title.FontWeight = FontWeights.SemiBold;
-        DockChild(body, title, Dock.Top);
-        var counts = Label($"Scan scope   ·   {rows.Length:N0} affected    /    {guarded:N0} protected    /    {skipped:N0} skipped",
-            "#AABCD1", 15);
-        counts.Margin = new(0, 5, 0, 14);
-        DockChild(body, counts, Dock.Top);
-        var foot = new DockPanel { Margin = new(0, 14, 0, 0) };
-        var status = Label("", "#FFC184", 14);
-        var cards = new UniformGrid { Rows = 3, Columns = 2 };
+        var keys = scope.Select(r => r.Key).ToHashSet();
+        var filter = ReferenceFor(FilterId);
+        var queue = new BatchQueue(review, scope, filter);
+        int stamp = generation;
+        var lane = BatchLane.Pending;
+        TextureSet[] displayed = [];
         List<Proposal> ready = [];
-        var approve = ActionButton("Approve page", () =>
-        {
-            if (!review.Approve(ready, generation)) { status.Text = "Scope changed · reopen review"; return; }
-            foreach (var proposal in ready)
-            {
-                var row = rows.First(r => r.Key == proposal.Key);
-                row.Results[0] = proposal.Current;
-                row.Results[proposal.Pick!.Source.Id] = proposal.Pick;
-                row.Changed = false;
-                previous.Remove(row.Key);
-            }
-            window.Close();
-            FilterPaths(Selected?.Key);
-            Status.Text = $"Approved {ready.Count} sets · Ctrl+Z undoes this page";
-        });
-        approve.Style = (Style)FindResource("Primary");
-        var back = new Button { Content = "Previous" };
-        var next = new Button { Content = "Next" };
-        back.Click += (_, _) => Load(--page);
-        next.Click += (_, _) => Load(++page);
-        DockChild(foot, approve, Dock.Right);
-        DockChild(foot, next, Dock.Right);
-        DockChild(foot, back, Dock.Right);
+        int offset = 0;
+        bool busy = false;
+        var body = new DockPanel { Margin = new(20) };
+        var window = ReviewWindow("Review batch", body);
+        var header = new DockPanel { Margin = new(0, 0, 0, 6) };
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+        DockChild(header, tabs, Dock.Right);
+        header.Children.Add(Label("Review defaults", "#EDF2FA", 23));
+        DockChild(body, header, Dock.Top);
+        var counts = Label("", "#AABCD1", 14);
+        DockChild(body, counts, Dock.Top);
+        var foot = new DockPanel { Margin = new(0, 10, 0, 0) };
+        var status = Label("", "#FFC184");
+        var cards = new UniformGrid { Rows = 3, Columns = 2 };
+        var proceed = new Button { Style = (Style)FindResource("Primary") };
+        var undo = new Button { Content = "Undo" };
+        var redo = new Button { Content = "Redo" };
+        var previousPage = new Button { Content = "Previous" };
+        var nextPage = new Button { Content = "Next" };
+        DockChild(foot, ActionButton("Close", window.Close), Dock.Right);
+        foreach (var b in new[] { proceed, nextPage, previousPage, redo, undo })
+            DockChild(foot, b, Dock.Right);
         foot.Children.Add(status);
         DockChild(body, foot, Dock.Bottom);
         body.Children.Add(cards);
-        window.Loaded += (_, _) => Load(0);
-        window.ShowDialog();
+        foreach (var target in Enum.GetValues<BatchLane>())
+            tabs.Children.Add(ActionButton("", () => Load(target, 0)));
 
-        async void Load(int index)
+        previousPage.Click += (_, _) => Load(lane, Math.Max(0, offset - BatchQueue.Size));
+        nextPage.Click += (_, _) => Load(lane, Math.Max(0, Array.FindIndex(queue.Rows(lane),
+            r => string.CompareOrdinal(r.Key, displayed[^1].Key) > 0)));
+        undo.Click += (_, _) => Move(false);
+        redo.Click += (_, _) => Move(true);
+        window.PreviewKeyDown += (_, args) =>
         {
-            approve.IsEnabled = back.IsEnabled = next.IsEnabled = false;
+            if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control ||
+                args.Key is not (System.Windows.Input.Key.Z or System.Windows.Input.Key.Y)) return;
+            args.Handled = true;
+            if (!busy && !args.IsRepeat) Move(args.Key == System.Windows.Input.Key.Y);
+        };
+        proceed.Click += (_, _) => Continue();
+        window.Loaded += (_, _) => Load(BatchLane.Pending, 0, batchCursor);
+        window.ShowDialog();
+        FilterPaths(Selected?.Key);
+
+        void Move(bool forward)
+        {
+            if (busy || review.Move(forward) is not string key) return;
+            var d = review.Get(key);
+            var anchor = d is { Pending: true, Source: { } p } ? new BatchCursor(key, p.Reference) : null;
+            Load(d?.Lane ?? BatchLane.Pending, 0, anchor);
+        }
+
+        void SetBusy(string message)
+        {
+            busy = true;
+            cards.IsEnabled = tabs.IsEnabled = proceed.IsEnabled = undo.IsEnabled = redo.IsEnabled =
+                nextPage.IsEnabled = previousPage.IsEnabled = false;
+            status.Text = message;
+        }
+
+        void Update()
+        {
+            busy = false;
+            cards.IsEnabled = tabs.IsEnabled = true;
+            int total = 0;
+            foreach (var target in Enum.GetValues<BatchLane>())
+            {
+                var tab = (Button)tabs.Children[(int)target];
+                int n = queue.Rows(target).Length;
+                total += n;
+                tab.Content = $"{target}   {n:N0}";
+                if (target == lane) tab.Style = (Style)FindResource("Primary");
+                else tab.ClearValue(StyleProperty);
+            }
+            int guarded = keys.Count(k => !queue.Includes(k) && (review.Get(k) is { Pending: false }
+                or { Locked: true } or { Exceptions.Count: > 0 } || review.Snapshot.Exclusions.Any(x => x.Key == k)));
+            counts.Text = $"Scope   {keys.Count:N0} sets    /    {total:N0} affected    /    {guarded:N0} protected    /    {keys.Count - total - guarded:N0} skipped";
+            undo.IsEnabled = review.CanUndo;
+            redo.IsEnabled = review.CanRedo;
+            var remaining = queue.Rows(lane);
+            var last = displayed.LastOrDefault();
+            previousPage.IsEnabled = offset > 0 && remaining.Length > 0;
+            nextPage.IsEnabled = last != null && remaining.Any(r => string.CompareOrdinal(r.Key, last.Key) > 0);
+            proceed.IsEnabled = displayed.Length > 0;
+            proceed.Content = lane != BatchLane.Pending ? "Retry shown" : ready.Count == 0
+                ? "Continue" : $"Approve & Continue  ·  {ready.Count}";
+            status.Text = displayed.Length == 0
+                ? lane != BatchLane.Pending ? $"No {lane.ToString().ToLowerInvariant()} cards here"
+                    : total > 0 ? "End of pass · review blocked or deferred cards" : "No pending cards in scope"
+                : lane == BatchLane.Pending ? $"{ready.Count} ready of {displayed.Length} shown  ·  Only ready cards will be approved"
+                    : "Retry refreshes inputs and returns these cards for review";
+        }
+
+        async void Load(BatchLane target, int start, BatchCursor? anchor = null, string[]? only = null)
+        {
+            lane = target;
+            SetBusy("Loading cards…");
             ready.Clear();
             cards.Children.Clear();
-            status.Text = "Reading displayed sets…";
-            int blocked = 0;
+            var rows = queue.Rows(lane);
+            offset = anchor == null ? start : Math.Max(0, Array.FindIndex(rows, r => queue.Position(r) == anchor));
+            if (offset >= rows.Length) offset = 0;
+            displayed = only == null ? queue.Page(lane, rows.Length > 0 ? queue.Position(rows[offset]) : null)
+                : rows.Where(r => only.Contains(r.Key)).Take(BatchQueue.Size).ToArray();
+            if (lane == BatchLane.Pending)
+            {
+                var position = displayed.Length == 0 ? null : queue.Position(displayed[0]);
+                if (batchCursor != position) { batchCursor = position; MarkDirty(); }
+            }
             try
             {
-                foreach (var row in rows.Skip(index * size).Take(size))
+                foreach (var row in displayed)
                 {
                     var pending = review.Get(row.Key)!;
+                    status.Text = $"Reading card {cards.Children.Count + 1} / {displayed.Length}";
                     var card = await Task.Run(() => ReadCard(row, pending, root, game, otherGame));
                     if (!window.IsVisible) return;
-                    if (card.Choice.Blocker == null) ready.Add(card.Choice);
-                    else blocked++;
-                    cards.Children.Add(Card(card));
+                    if (lane == BatchLane.Pending)
+                    {
+                        if (card.Choice.Blocker == null) ready.Add(card.Choice);
+                        else review.Block(card.Choice);
+                    }
+                    var tile = Card(card, lane == BatchLane.Pending ? button =>
+                    {
+                        review.Postpone(row.Key);
+                        ready.Remove(card.Choice);
+                        button.Content = "Deferred";
+                        button.IsEnabled = false;
+                        Update();
+                    } : null);
+                    cards.Children.Add(tile);
                 }
-                approve.Content = $"Approve {ready.Count} shown";
-                approve.IsEnabled = ready.Count != 0;
-                status.Text = rows.Length == 0 ? "No pending choices here · use Defaults in Inspect" :
-                    $"Page {index + 1} of {pages}    ·    {blocked} blocked here    ·    Only this page will be approved";
+                Update();
             }
-            catch (Exception) { status.Text = "Cannot read page · refresh inputs"; }
-            back.IsEnabled = index > 0;
-            next.IsEnabled = index + 1 < pages;
+            catch (Exception) { Failed(); }
+        }
+
+        void Failed()
+        {
+            displayed = [];
+            ready.Clear();
+            Update();
+            cards.IsEnabled = false;
+            status.Text = "Cannot verify this page · refresh and retry";
+        }
+
+        async void Continue()
+        {
+            if (busy || displayed.Length == 0) return;
+            SetBusy("Rechecking displayed choices…");
+            bool SameScope() => stamp == generation && filter == ReferenceFor(FilterId) &&
+                keys.SetEquals(scope.Select(r => r.Key));
+            try
+            {
+                if (!SameScope()) { Failed(); return; }
+                if (lane != BatchLane.Pending)
+                {
+                    var retry = displayed.Select(r => r.Key).ToArray();
+                    await Index(Selected?.Key);
+                    if (!window.IsVisible) return;
+                    if (generation == stamp || filter != ReferenceFor(FilterId) ||
+                        !keys.SetEquals(scope.Select(r => r.Key))) { Failed(); return; }
+                    stamp = generation;
+                    queue = new BatchQueue(review, scope, filter);
+                    review.Retry(retry);
+                    Load(BatchLane.Pending, 0, only: retry);
+                    return;
+                }
+                if (ready.Count > 0)
+                {
+                    var page = ready.ToArray();
+                    bool valid = await Task.Run(() => BatchQueue.Recheck(page, root, game, otherGame, inputs, sources));
+                    if (!window.IsVisible) return;
+                    if (!valid || !SameScope() || !review.Approve(page, generation))
+                    {
+                        foreach (var p in page) review.Block(p with { Blocker = "Evidence changed · retry page" });
+                        Failed();
+                        return;
+                    }
+                    foreach (var p in page)
+                    {
+                        var row = displayed.Single(r => r.Key == p.Key);
+                        row.Results[0] = p.Current;
+                        row.Results[p.Pick!.Source.Id] = p.Pick;
+                        row.Changed = false;
+                        previous.Remove(row.Key);
+                    }
+                    Status.Text = $"Approved {page.Length} sets · Ctrl+Z undoes this page";
+                }
+                Load(BatchLane.Pending, 0);
+            }
+            catch (Exception) { if (window.IsVisible) Failed(); }
         }
     }
 
@@ -124,15 +251,23 @@ public partial class MainWindow
         return new(choice, current, color, normal);
     }
 
-    private Border Card(BatchCard card)
+    private Border Card(BatchCard card, Action<Button>? defer)
     {
         var choice = card.Choice;
         var body = new DockPanel { Margin = new(12, 8, 12, 8) };
         var name = Label(choice.Key, "#EDF2FA", 14);
         name.ToolTip = choice.Key;
-        DockChild(body, name, Dock.Top);
+        var heading = new DockPanel();
+        if (defer != null)
+        {
+            var button = new Button { Content = "Defer", Padding = new(9, 2, 9, 2) };
+            button.Click += (_, _) => defer(button);
+            DockChild(heading, button, Dock.Right);
+        }
+        heading.Children.Add(name);
+        DockChild(body, heading, Dock.Top);
         var p = choice.Pending.Source!;
-        var note = choice.Blocker ?? $"Ready  ·  {choice.Pick!.Maps.Count} maps";
+        var note = choice.Pending.Hold ?? choice.Blocker ?? $"Ready  ·  {choice.Pick!.Maps.Count} maps";
         var caption = Label($"{note}    /    {p.Id:00}  {ShortName(p.Origin)}    ·    {choice.Pending.Scope}",
             choice.Blocker == null ? "#75E3C2" : "#FFC184", 13);
         caption.ToolTip = caption.Text;

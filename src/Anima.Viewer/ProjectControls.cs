@@ -82,6 +82,7 @@ public partial class MainWindow
         thumbnails.Clear();
         previous.Clear();
         review.Edited -= MarkDirty;
+        batchCursor = null;
         review = next;
         review.Edited += MarkDirty;
         destination = digest = requested = null;
@@ -134,12 +135,12 @@ public partial class MainWindow
     private Guid ReferenceFor(int slot) => slot > 0 ? sources[slot - 1].Provider.Reference : Guid.Empty;
     private int Slot(Guid key) => sources.FindIndex(s => s.Provider.Reference == key) + 1;
 
-    internal ProjectView CurrentView() => pendingPosition ?? new ProjectView(
+    internal ProjectView CurrentView() => (pendingPosition ?? new ProjectView(
         (string?)Queue.SelectedItem ?? Queues[0], (Categories.SelectedItem as Category)?.Name ?? "All categories",
         Folder.SelectedIndex > 0 ? (string)Folder.SelectedItem : "", Search.Text,
         ReferenceFor(FilterId), ReferenceFor(pin), page, Selected?.Key, scrollOffset, SizeSlider.Value,
         HideSame.IsChecked == true, HideRejected.IsChecked == true, Auto.IsChecked == true,
-        Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath);
+        Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath)) with { Batch = batchCursor };
 
     private async void SaveProject(object sender, RoutedEventArgs e) => await Save(false);
     private async void SaveCopy(object sender, RoutedEventArgs e) => await Save(true);
@@ -333,6 +334,7 @@ public partial class MainWindow
     private void RestoreView(ProjectView view)
     {
         updating = true;
+        batchCursor = view.Batch;
         pin = Slot(view.Pin);
         page = view.Page;
         Queue.SelectedItem = view.Queue;
