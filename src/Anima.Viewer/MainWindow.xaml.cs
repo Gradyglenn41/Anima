@@ -169,7 +169,8 @@ public partial class MainWindow : Window
     }
 
     private static readonly string[] Queues = ["Needs review", "New alternatives", "Multiple distinct conflicts",
-        "Changed sources", "Incomplete sets", "Deferred", "Selected", "Identical", "Unresolved", "All sets"];
+        "Changed sources", "Incomplete sets", "Deferred", "Selected", "Identical", "Unresolved", "All textures",
+        "Competing providers", "Baseline differences", "Needs attention", "Unscanned"];
     private record Category(string Name, string Counts, string Remaining);
     private TextureSet[] items = [], scope = [];
     private TextureSet? Selected => Files.SelectedItem as TextureSet;
@@ -368,13 +369,15 @@ public partial class MainWindow : Window
             case 6: return decision?.Group != null || decision?.Exceptions.Count > 0;
             case 8: return otherGame || row.Results.TryGetValue(0, out var current) && current.Hash(row.Base) == null;
             case 9: return true;
+            case 10: return ReviewFilters.Competing(row);
+            case 11: return ReviewFilters.Differs(row, Candidates(row), game, otherGame);
+            case 12: return Stale(row) || ReviewFilters.Attention(row, Candidates(row), decision, game, otherGame);
+            case 13: return !ReviewFilters.Scanned(row, FilterId);
         }
         var ids = Candidates(row);
         var results = ids.Where(row.Results.ContainsKey).Select(id => row.Results[id]).ToArray();
         if (Queue.SelectedIndex == 4)
-            return ids.Any(id => row.Results.TryGetValue(id, out var info) ? info.Warning != null :
-                !row.Sources[id].Contains(row.Base) || row.Sources[id].Companion(row.Base) != "unchecked" ||
-                row.Sources[id].Provider.Kind == "dds");
+            return ids.Any(id => ReviewFilters.Incomplete(row, id));
         if (Queue.SelectedIndex == 2)
             return results.Where(b => b.Maps.Values.All(s => s.Sha256 != null))
                 .Select(b => string.Join('|', b.Maps.Select(m => m.Key + m.Value.Sha256))).Distinct().Skip(1).Any();
@@ -383,7 +386,7 @@ public partial class MainWindow : Window
 
     private bool Identical(TextureSet row)
     {
-        if (!row.Results.TryGetValue(0, out var baseline) || Stale(row)) return false;
+        if (otherGame || !row.Results.TryGetValue(0, out var baseline) || Stale(row)) return false;
         return row.Sources.Count != 0 && Candidates(row).All(id => row.Results.TryGetValue(id, out var data) && data.Duplicate(baseline));
     }
 
@@ -467,9 +470,8 @@ public partial class MainWindow : Window
         string units = count == 1 ? "set" : "sets";
         Count.Text = $"{count:N0} {units}   ·   {category}   ·   {scope.Count(r => !Done(r)):N0} remaining in scope";
         if (scan != null) return;
-        int scanned = scope.Count(r => r.Results.ContainsKey(0) && (FilterId == 0
-            ? r.Results.Count == r.Sources.Count + 1 : r.Results.ContainsKey(FilterId)));
-        ScanInfo.Text = $"{scanned:N0} / {scope.Length:N0} checked";
+        int scanned = scope.Count(r => ReviewFilters.Scanned(r, FilterId));
+        ScanInfo.Text = $"{scanned:N0} checked · {scope.Length - scanned:N0} unscanned";
     }
 
     private bool statsPending;

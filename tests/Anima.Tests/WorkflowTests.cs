@@ -151,4 +151,48 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal([3, 5, 2, 4], order);
         Assert.Equal([0, 3, 5], Viewer.ProviderColumns.Pages([1, 2, 3, 4, 5], [3, 5], 0, 0)[0]);
     }
+
+    [Fact]
+    public void SingleReplacementNeedsVerifiedBytesAndKnownGameWinner()
+    {
+        Prepare(1);
+        var row = rows.Single();
+        bool Diff() => Viewer.ReviewFilters.Differs(row, [1], true, false);
+        Assert.False(Viewer.ReviewFilters.Competing(row));
+        Assert.False(Viewer.ReviewFilters.Scanned(row, 0));
+        row.Accept(row.Read(Root, 1));
+        Assert.False(Diff());
+        row.Accept(row.Read(Root, 0));
+        Assert.True(Viewer.ReviewFilters.Scanned(row, 0));
+        Assert.False(Diff());
+        Assert.True(Viewer.ReviewFilters.Attention(row, [1], null, true, false));
+        File.WriteAllText(Path.Combine(Root, "00.dds"), "original");
+        row.Accept(row.Read(Root, 0));
+        Assert.False(Diff()); // normal may come from an archive
+        File.WriteAllText(Path.Combine(Root, "00_n.dds"), "normal");
+        row.Accept(row.Read(Root, 0));
+        Assert.True(Diff());
+        Assert.False(Viewer.ReviewFilters.Differs(row, [1], true, true));
+        File.WriteAllText(Path.Combine(Root, "00.dds"), "base");
+        row.Accept(row.Read(Root, 0));
+        Assert.False(Diff());
+        Assert.True(row.Results[1].Duplicate(row.Results[0]));
+    }
+
+    [Fact]
+    public void CompetitorsCanBeUnscannedOrBlockedAndLegacyScopeStillOpens()
+    {
+        Prepare(1, 1);
+        var row = rows.Single();
+        row.Sources[2] = row.Sources[1];
+        Assert.True(Viewer.ReviewFilters.Competing(row));
+        row.Accept(row.Read(Root, 0));
+        row.Accept(row.Read(Root, 1));
+        Assert.True(Viewer.ReviewFilters.Scanned(row, 1));
+        Assert.False(Viewer.ReviewFilters.Scanned(row, 0));
+        Assert.True(Viewer.ReviewFilters.Attention(row, [1], null, false, false));
+        Assert.False(Viewer.ReviewFilters.Differs(row, [1], false, false));
+        Assert.Equal("All textures", Viewer.ReviewFilters.QueueName("All sets"));
+        Assert.Equal("Deferred", Viewer.ReviewFilters.QueueName("Deferred"));
+    }
 }

@@ -257,7 +257,7 @@ public partial class MainWindow
         {
             path = Path.GetFullPath(path);
             file = await Task.Run(() => ProjectFile.Read(path, backup, launchData));
-            if (!Queues.Contains(file.Data.View.Queue)) throw new InvalidDataException("Invalid review queue.");
+            if (!Queues.Contains(ReviewFilters.QueueName(file.Data.View.Queue))) throw new InvalidDataException("Invalid review queue.");
             // Ask before indexing the saved installation or discarding the live review.
             string? active = game ? root : launchData;
             if (file.Data.DifferentGame(active) &&
@@ -341,7 +341,7 @@ public partial class MainWindow
         relevant = view.Columns?.Select(Slot).Where(id => id > 0).ToArray();
         pin = Slot(view.Pin);
         page = view.Page;
-        Queue.SelectedItem = view.Queue;
+        Queue.SelectedItem = ReviewFilters.QueueName(view.Queue);
         Search.Text = view.Search;
         SizeSlider.Value = view.Size;
         HideSame.IsChecked = view.Collapse;
@@ -353,7 +353,7 @@ public partial class MainWindow
         Mode.Content = "Inspect  ·  Space";
         BindSources(view.Filter, view.Folder, view.Category);
         // A hash-dependent queue may be empty until the first verification or scan.
-        pendingPosition = view.Focus != null && Queue.SelectedIndex is 2 or 3 or 7 or 8 ? view : null;
+        pendingPosition = view.Focus != null && Queue.SelectedIndex is 2 or 3 or 7 or 8 or 11 or 12 ? view : null;
         FilterPaths(view.Focus, strict: pendingPosition != null, resume: view);
     }
 
@@ -422,7 +422,7 @@ public partial class MainWindow
             }
             if (work.Length == 0) return;
             Verification.Text = $"Checked {count:N0}   ·   {work.Count(p => Stale(p.Row)):N0} changed or unavailable";
-            if (Queue.SelectedIndex is 0 or 3 or 8) RefreshQueue();
+            if (Queue.SelectedIndex is 0 or 3 or 8 or 11 or 12 or 13) RefreshQueue();
             else { UpdateCounts(); RefreshStats(Files.Items.Count); UpdateDecision(); }
             foreach (var grid in realized.Where(g => g.DataContext is TextureSet row && review.Get(row.Key) != null).ToArray())
                 Populate(grid);

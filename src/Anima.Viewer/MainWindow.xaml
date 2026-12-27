@@ -71,7 +71,7 @@
    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Name="Sidebar" Margin="0,0,14,0">
      <TextBlock Text="REVIEW QUEUE" Foreground="{StaticResource Mint}" FontWeight="SemiBold" Margin="2,4,0,8"/>
-     <ComboBox Name="Queue" SelectionChanged="QueueChanged"/>
+     <ComboBox Name="Queue" ToolTip="Competing providers counts sources. Baseline differences requires verified map changes against Current. Scan scope to check unseen sets." SelectionChanged="QueueChanged"/>
      <TextBlock Text="Search paths" Margin="2,8,0,4" Foreground="{StaticResource Muted}"/>
      <TextBox Name="Search" TextChanged="ScopeChanged" Padding="8"/>
      <TextBlock Text="Provider" Margin="2,8,0,4" Foreground="{StaticResource Muted}"/>
@@ -82,7 +82,7 @@
      <Button Name="Scan" Margin="0,8,0,0" Content="Scan scope" Click="ScanScope" ToolTip="Compare all maps in this category, folder, search and provider scope"/>
      <Button Content="Review batch…" Margin="0,6,0,0" Click="ReviewBatch" ToolTip="Pending defaults in the current scan scope"/>
      <Button Content="Export preview…" Click="PreviewExport" Margin="0,6,0,0" Style="{StaticResource Primary}"/>
-     <TextBlock Name="ScanInfo" Margin="2,4,0,2" Foreground="{StaticResource Muted}" FontSize="12"/>
+     <TextBlock Name="ScanInfo" TextWrapping="Wrap" Margin="2,4,0,2" Foreground="{StaticResource Muted}" FontSize="12"/>
      <Separator Margin="0,4,0,6"/>
      <DockPanel Margin="2,2,2,7">
       <TextBlock Text="Done / left" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" FontSize="11"/>
