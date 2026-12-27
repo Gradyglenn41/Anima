@@ -47,7 +47,7 @@ public partial class MainWindow
     {
         var d = review.Get(row.Key);
         List<string> parts = [];
-        if (row.Results.TryGetValue(0, out var live) && row.PreviousOutput.Any(l => row.MatchesOutput(l.Path, live)))
+        if (row.Results.TryGetValue(0, out var live) && row.MasksCurrent(live, null))
             parts.Add("Previous output matches");
         if (row.Checking) parts.Add("Verifying…");
         if (otherGame || game && row.Results.TryGetValue(0, out var baseline) && baseline.Hash(row.Base) == null)
@@ -111,6 +111,11 @@ public partial class MainWindow
                 return;
             }
             var (current, pick) = checkedPair.Value;
+            if (id == 0 && row.MasksCurrent(current, path))
+            {
+                Status.Text = "Choice unchanged · disable previous output and refresh before choosing Current";
+                return;
+            }
             if (path != null)
             {
                 review.Override(row.Key, path, new("Exception", pick.Source, pick.Maps[path],

@@ -20,10 +20,11 @@ internal static class Bsa
         return reader.Files;
     }
 
-    public static LooseFile Read(IArchiveFile member, Action<byte[]>? capture = null)
+    public static LooseFile Read(IArchiveFile member, Action<byte[]>? capture = null,
+        Stream? output = null, CancellationToken token = default)
     {
         using var stream = member.AsStream();
-        var file = Inspector.Hash(stream, member.Path, member.Size, capture);
+        var file = Inspector.Hash(stream, member.Path, member.Size, capture, output, token);
         if (stream.Position != member.Size)
             throw new InvalidDataException("Incomplete BSA entry.");
         return file;

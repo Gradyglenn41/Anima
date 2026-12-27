@@ -50,6 +50,7 @@ public partial class MainWindow
                 });
                 string path = await Task.Run(() => LooseBuild.Publish(project, expected, launchData, plan,
                     cancel.Token, progress));
+                BuildRecord.Attach(items, plan.Files);
                 message.Text = $"Built Anima Output    ·    {total:N0} files verified    ·    Hover for folder";
                 message.ToolTip = path;
                 Status.Text = message.Text;

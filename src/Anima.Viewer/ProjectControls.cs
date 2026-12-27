@@ -186,6 +186,7 @@ public partial class MainWindow
                 var data = ProjectData.Capture(name, baseline, isGame, providers, candidates, state, view, stamp, rows);
                 return ProjectFile.Save(path, data with { ProjectId = owner }, expected, launchData);
             });
+            if (!same) BuildRecord.Attach(items, []);
             projectId = owner;
             destination = path;
             projectName = name;
@@ -264,16 +265,13 @@ public partial class MainWindow
                 ProjectMessage("Open canceled");
                 return;
             }
-            next = await Task.Run(file.Data.Open);
-            if (!backup && file.Data.ProjectId != Guid.Empty)
+            next = await Task.Run(() =>
             {
-                try
-                {
-                    var prior = await Task.Run(() => LooseBuild.Previous(path, file.Data, launchData));
-                    prior?.Attach(next.Rows);
-                }
-                catch (Exception) { /* Unverified output never explains a baseline change. */ }
-            }
+                var opened = file.Data.Open();
+                if (!backup) LooseBuild.AttachForReview(opened.Rows, path, file.Data.ProjectId,
+                    file.Data.Root, launchData, file.Data);
+                return opened;
+            });
         }
         catch (Exception ex)
         {

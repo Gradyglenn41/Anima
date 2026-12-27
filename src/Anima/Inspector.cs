@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -81,7 +82,8 @@ public static class Inspector
     }
 
     // Callers validate the root once and pass only normalized relative names.
-    internal static LooseFile ReadAt(string current, string normalized, Action<byte[]>? capture = null)
+    internal static LooseFile ReadAt(string current, string normalized, Action<byte[]>? capture = null,
+        Stream? output = null, CancellationToken token = default)
     {
         var parts = normalized.Split('\\');
         try
@@ -93,7 +95,7 @@ public static class Inspector
             }
 
             using var stream = File.OpenRead(current);
-            return Hash(stream, normalized, stream.Length, capture);
+            return Hash(stream, normalized, stream.Length, capture, output, token);
         }
         catch (IOException e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -101,9 +103,32 @@ public static class Inspector
         }
     }
 
-    // Hash the exact buffer handed to a preview. CLI lookups still stream.
-    internal static LooseFile Hash(Stream stream, string path, long length, Action<byte[]>? capture)
+    // Stage and hash the same bytes. Only image decoding needs a full buffer.
+    internal static LooseFile Hash(Stream stream, string path, long length, Action<byte[]>? capture,
+        Stream? output = null, CancellationToken token = default)
     {
+        if (output != null)
+        {
+            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+            try
+            {
+                long remaining = length;
+                while (remaining > 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    int n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
+                    if (n == 0) throw new EndOfStreamException();
+                    output.Write(buffer, 0, n);
+                    digest.AppendData(buffer, 0, n);
+                    remaining -= n;
+                }
+                token.ThrowIfCancellationRequested();
+                if (stream.ReadByte() != -1) throw new InvalidDataException("Source exceeds expected size.");
+                return new(path, length, Convert.ToHexString(digest.GetHashAndReset()));
+            }
+            finally { ArrayPool<byte>.Shared.Return(buffer); }
+        }
         if (capture is null)
             return new(path, length, Convert.ToHexString(SHA256.HashData(stream)));
         if (length > 128 * 1024 * 1024)

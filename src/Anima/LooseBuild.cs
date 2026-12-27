@@ -4,11 +4,13 @@ namespace Anima;
 
 internal record BuildRecord(Guid ProjectId, string Project, string Root, Guid BuildId, ExportLine[] Files)
 {
-    public void Attach(TextureSet[] rows)
+    public void Attach(TextureSet[] rows) => Attach(rows, Files);
+
+    public static void Attach(TextureSet[] rows, ExportLine[] files)
     {
-        var index = Files.ToLookup(f => f.Set);
+        var index = files.ToLookup(f => f.Set);
         foreach (var row in rows)
-            if (index.Contains(row.Key)) row.PreviousOutput = index[row.Key].ToArray();
+            row.PreviousOutput = index[row.Key].ToArray();
     }
 }
 
@@ -54,6 +56,24 @@ internal static class LooseBuild
         return Inspect(folder, project, data, token);
     }
 
+    // Each new index gets fresh ownership evidence. A missing or damaged
+    // output still permits review, but cannot explain away a baseline change.
+    public static void AttachForReview(TextureSet[] rows, string? project, Guid owner,
+        string root, string? launchData, ProjectData? opened = null)
+    {
+        if (project == null || owner == Guid.Empty) return;
+        try
+        {
+            var data = opened ?? ProjectFile.Read(project, launchData: launchData).Data;
+            if (data.ProjectId == owner && data.Root == root)
+                Previous(project, data, launchData)?.Attach(rows);
+        }
+        catch (Exception ex) when (Bsa.ReadFailure(ex) || ex is JsonException)
+        {
+            // Export independently checks ownership and rejects the invalid output.
+        }
+    }
+
     private static BuildRecord Inspect(string folder, string project, ProjectData data, CancellationToken token)
     {
         Inspector.Root(folder);
@@ -70,6 +90,7 @@ internal static class LooseBuild
         foreach (var file in record.Files)
         {
             token.ThrowIfCancellationRequested();
+            if (file == null || string.IsNullOrEmpty(file.Path)) throw new InvalidDataException("Invalid manifest entry.");
             CheckPath(file.Path);
             var relative = Path.Combine(Payload, file.Path);
             if (!file.Copies || file.Source == Guid.Empty || file.Set != TextureSource.Stem(file.Path) ||
@@ -132,16 +153,16 @@ internal static class LooseBuild
                 token.ThrowIfCancellationRequested();
                 CheckPath(line.Path);
                 var source = providers[line.Source];
-                byte[]? bytes = null;
-                var sample = source.Lookup(line.Path, value => bytes = value);
-                if (bytes == null || sample.Sha256 != line.Hash || sample.Member != line.Member)
-                    throw new IOException("Approved map no longer matches.");
                 string target = Path.Combine(payload, line.Path);
                 var directory = Path.GetDirectoryName(target)!;
                 Directory.CreateDirectory(directory);
                 Inspector.Root(directory);
                 using (var stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    stream.Write(bytes);
+                {
+                    var sample = source.Lookup(line.Path, output: stream, token: token);
+                    if (sample.Sha256 == null || sample.Sha256 != line.Hash || sample.Member != line.Member)
+                        throw new IOException("Approved map no longer matches.");
+                }
                 progress?.Report(++done);
             }
             using (var stream = new FileStream(Path.Combine(stage, Manifest), FileMode.CreateNew))

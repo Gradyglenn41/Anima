@@ -507,4 +507,114 @@ public sealed class ProjectTests : IDisposable
         var nested = Directory.CreateDirectory(Path.Combine(LooseBuild.Folder(FileName), "extra"));
         Assert.Throws<ArgumentException>(() => ProjectFile.Save(Path.Combine(nested.FullName, "x.anima.json"), data, null));
     }
+
+    private (ProjectData Data, string Digest, string Payload) EnableNormal(bool keep)
+    {
+        File.WriteAllText(Path.Combine(home, "B", Normal), "approved normal");
+        var open = project.Open();
+        var row = open.Rows.Single(r => r.Key == "road");
+        var baseline = row.Read(project.Root, 0);
+        open.Review.ToggleLock(row.Key);
+        if (keep) open.Review.Pick(row.Key, baseline, baseline, 2);
+        var donor = row.Read(project.Root, 2);
+        open.Review.Override(row.Key, Normal, new Decision("Exception", donor.Source, donor.Maps[Normal],
+            BaselineHash: baseline.Hash(Normal)));
+        var data = ProjectData.Capture("Roads", project.Root, false, open.Sources, open.Inputs,
+            open.Review.Snapshot, project.View, 2, open.Rows) with { ProjectId = Guid.NewGuid() };
+        var digest = ProjectFile.Save(FileName, data, null);
+        var first = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(Normal, Assert.Single(first.Files).Path);
+        var payload = LooseBuild.Publish(FileName, digest, null, first);
+        File.Copy(Path.Combine(payload, Normal), Path.Combine(data.Root, Normal), true);
+        return (data, digest, payload);
+    }
+
+    [Fact]
+    public void MaskedCurrentCannotReplaceTheApprovedNormal()
+    {
+        var (data, digest, payload) = EnableNormal(false);
+        var plan = LooseBuild.Preview(FileName, digest, null, default);
+        var row = plan.Project.Rows.Single(r => r.Key == "road");
+        var live = row.Results[0];
+        Assert.True(row.MasksCurrent(live, Normal));
+        Assert.True(row.MasksCurrent(live, null));
+        Assert.False(row.MasksCurrent(live, row.Base));
+        Assert.Equal(data.Sources[1].Key, Assert.Single(plan.Files).Source);
+
+        // An older project could have saved Use map from the visible output.
+        data.Choices["road"].Exceptions[Normal] = new MapOverride(Guid.Empty,
+            MapProof.From(live.Maps[Normal]), live.Hash(Normal));
+        digest = ProjectFile.Save(FileName, data, digest);
+        var blocked = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(1, blocked.Blocked);
+        Assert.Empty(blocked.Files);
+        Assert.Contains(blocked.Lines, line => line.Blocker == "Disable previous output and review baseline");
+        Assert.Throws<InvalidDataException>(() => LooseBuild.Publish(FileName, digest, null, blocked));
+        Assert.Equal("approved normal", File.ReadAllText(Path.Combine(payload, Normal)));
+    }
+
+    [Fact]
+    public void KeptBaseWithCustomNormalSurvivesRestartAndRebuild()
+    {
+        var (data, digest, payload) = EnableNormal(true);
+        var plan = LooseBuild.Preview(FileName, digest, null, default);
+        var row = plan.Project.Rows.Single(r => r.Key == "road");
+        var pick = plan.Project.Review.Get(row.Key)!;
+        Assert.Equal("Kept", pick.Action);
+        Assert.True(row.Resolved(pick));
+        Assert.Equal(0, plan.Blocked);
+        Assert.Equal(data.Sources[1].Key, Assert.Single(plan.Files).Source);
+        LooseBuild.Publish(FileName, digest, null, plan);
+        Assert.Equal("approved normal", File.ReadAllText(Path.Combine(payload, Normal)));
+        Assert.False(File.Exists(Path.Combine(payload, row.Base)));
+        File.WriteAllText(Path.Combine(data.Root, row.Base), "unrelated baseline edit");
+        Assert.Equal(1, LooseBuild.Preview(FileName, digest, null, default).Blocked);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReindexChecksPreviousOwnershipAndBytes(bool add)
+    {
+        var (data, _, payload) = EnableNormal(false);
+        var open = data.Open();
+        var sources = add ? open.Sources.Concat(TextureSource.Index([new Candidate(
+            Directory.CreateDirectory(Path.Combine(home, "Added")).FullName)], open.Sources.Count)).ToList()
+            : TextureSource.Refresh(open.Inputs, open.Sources);
+        ProjectData.Identify(sources);
+        TextureSet Reindex(Guid owner)
+        {
+            var rows = ProjectData.Group(sources, open.Review.Snapshot);
+            LooseBuild.AttachForReview(rows, FileName, owner, data.Root, null);
+            var row = rows.Single(r => r.Key == "road");
+            foreach (var bundle in row.Revalidate(data.Root, open.Review.Get(row.Key)!)) row.Accept(bundle);
+            return row;
+        }
+        Assert.True(Reindex(data.ProjectId).Resolved(open.Review.Get("road")!));
+        Assert.Empty(Reindex(Guid.NewGuid()).PreviousOutput);
+        File.WriteAllText(Path.Combine(payload, Normal), "foreign bytes");
+        Assert.True(Reindex(data.ProjectId).Stale(open.Review.Get("road")));
+    }
+
+    [Fact]
+    public void LargeCompanionStreamsToVerifiedOutputWithoutLiftingPreviewLimit()
+    {
+        const long length = 128L * 1024 * 1024 + 17;
+        string path = Path.Combine(home, "A", "tree_n.dds");
+        using (var file = File.Create(path))
+        {
+            file.Position = length - 1;
+            file.WriteByte(99);
+        }
+        var (data, digest) = BuildProject();
+        var plan = LooseBuild.Preview(FileName, digest, null, default);
+        var source = plan.Project.Sources.Single(s => s.Provider.Reference == data.Sources[0].Key);
+        Assert.Equal("read-error", source.Lookup("tree_n.dds", _ => { }).Status);
+        var payload = LooseBuild.Publish(FileName, digest, null, plan);
+        using var actual = File.OpenRead(Path.Combine(payload, "tree_n.dds"));
+        using var expected = File.OpenRead(path);
+        Assert.Equal(length, actual.Length);
+        Assert.Equal(System.Security.Cryptography.SHA256.HashData(expected),
+            System.Security.Cryptography.SHA256.HashData(actual));
+    }
 }

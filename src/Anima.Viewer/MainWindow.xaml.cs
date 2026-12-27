@@ -196,6 +196,8 @@ public partial class MainWindow : Window
         int count = sources.Count;
         Guid filterKey = ReferenceFor(FilterId), pinned = ReferenceFor(pin);
         var state = review.Snapshot;
+        var project = destination;
+        var owner = projectId;
         try
         {
             var indexed = await Task.Run(() =>
@@ -211,7 +213,9 @@ public partial class MainWindow : Window
                         throw new ArgumentException("Cannot open replacement. Original input retained.");
                 }
                 ProjectData.Identify(providers);
-                return (providers, rows: ProjectData.Group(providers, state));
+                var rows = ProjectData.Group(providers, state);
+                LooseBuild.AttachForReview(rows, project, owner, root, launchData);
+                return (providers, rows);
             });
             if (relocation is { } located) inputs[located.Slot] = located.Inputs[located.Slot];
             if (additions != null)
@@ -230,6 +234,7 @@ public partial class MainWindow : Window
             sources = indexed.providers;
             pin = Slot(pinned);
             items = indexed.rows;
+            if (owner != projectId) BuildRecord.Attach(items, []);
             foreach (var row in items)
             {
                 if (old.TryGetValue(row.Key, out var prior))

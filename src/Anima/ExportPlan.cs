@@ -48,7 +48,8 @@ internal record ExportPlan(OpenedProject Project, ExportLine[] Lines, int Pendin
             row.Stale(choice) ? "Source, member or baseline changed" :
             choice.SelectionWarning ?? Proposal.BaselineWarning(baseline, included.Keys, opened.Data.Game, mismatch);
         if (row.PreviousOutput.Any(l => row.MatchesOutput(l.Path, live) &&
-            baseline.Hash(l.Path) != l.BaselineHash))
+            (baseline.Hash(l.Path) != l.BaselineHash ||
+             choice.Exceptions.GetValueOrDefault(l.Path)?.Source?.Id == 0)))
             blocker = "Disable previous output and review baseline";
         if (!keep && included.Values.Any(d => d.Source == null || d.Reviewed?.Sha256 == null ||
             opened.Review.Excluded(row.Key, d.Source))) blocker = "Unavailable or excluded input";

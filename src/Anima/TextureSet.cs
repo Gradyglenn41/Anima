@@ -130,8 +130,12 @@ internal sealed class TextureSet(string key)
 
     public ExportLine[] PreviousOutput { get; set; } = [];
 
-    public bool MatchesOutput(string path, Bundle live) => PreviousOutput.Any(line =>
-        line.Path == path && line.Hash == live.Hash(path));
+    public bool MatchesOutput(string path, Bundle live) => MasksCurrent(live, path);
+
+    // Current is a view of the winning bytes. It cannot replace the provider
+    // of a map that would disappear when the project output is removed.
+    public bool MasksCurrent(Bundle live, string? path) =>
+        PreviousOutput.Any(line => (path == null || line.Path == path) && line.Hash == live.Hash(line.Path));
 
     // Only explain a visible change when both the owned output hash and its
     // recorded pre-build baseline agree. Keep the live preview independent.
@@ -158,7 +162,7 @@ internal sealed class TextureSet(string key)
         {
             int? id = Find(previous.Source);
             return id == null || Results.TryGetValue(id.Value, out var now) && !previous.SameRead(
-                previous == choice.Baseline ? ComparisonBaseline(choice, now) : now);
+                id == 0 ? ComparisonBaseline(choice, now) : now);
         }
         return choice.Group != null && Different(choice.Group) ||
             choice.Baseline != null && Different(choice.Baseline) ||
@@ -166,8 +170,12 @@ internal sealed class TextureSet(string key)
             {
                 var pick = pair.Value;
                 int? id = Find(pick.Source!);
-                return id == null || choice.Baseline == null && Results.TryGetValue(0, out var baseline) && baseline.Hash(pair.Key) != pick.BaselineHash ||
-                    Results.TryGetValue(id.Value, out var now) && (!now.Maps.TryGetValue(pair.Key, out var sample) || !Review.Matches(pick, now.Source, sample));
+                if (id == null) return true;
+                if (choice.Baseline == null && Results.TryGetValue(0, out var baseline) &&
+                    baseline.Hash(pair.Key) != pick.BaselineHash) return true;
+                if (!Results.TryGetValue(id.Value, out var now)) return false;
+                if (id == 0) now = ComparisonBaseline(choice, now);
+                return !now.Maps.TryGetValue(pair.Key, out var sample) || !Review.Matches(pick, now.Source, sample);
             });
     }
 }

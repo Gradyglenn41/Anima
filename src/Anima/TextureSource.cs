@@ -191,7 +191,8 @@ internal sealed class TextureSource(Provider provider)
             files[key] = null;
     }
 
-    public Sample Lookup(string path, Action<byte[]>? capture = null)
+    public Sample Lookup(string path, Action<byte[]>? capture = null,
+        Stream? output = null, CancellationToken token = default)
     {
         int id = Provider.Id;
         if (Provider.Error != null)
@@ -207,8 +208,8 @@ internal sealed class TextureSource(Provider provider)
             if (archiveStamp != null && Stamp(root) != archiveStamp)
                 return new(id, "read-error");
             var file = entry.Member is null
-                ? Inspector.ReadAt(root, entry.Name, capture)
-                : Bsa.Read(entry.Member, capture);
+                ? Inspector.ReadAt(root, entry.Name, capture, output, token)
+                : Bsa.Read(entry.Member, capture, output, token);
             if (archiveStamp != null && Stamp(root) != archiveStamp)
                 return new(id, "read-error");
             return new(id, file.Sha256 is null ? "read-error" : "visible", file.Size, file.Sha256,

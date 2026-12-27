@@ -129,4 +129,21 @@ public class ArchiveTests
         var decision = new Decision("Selected", source.Provider, sample);
         Assert.False(Review.Matches(decision, source.Provider, sample with { Member = Road }));
     }
+
+    [Fact]
+    public void StreamingCopyPreservesExactMemberAndHonorsCancellation()
+    {
+        var member = new Member("Textures/Road.dds", 2, 7, 9);
+        var unused = new Member("other.dds", 5);
+        var source = Archive(1, member, unused);
+        using var output = new MemoryStream();
+        var result = source.Lookup(Road, output: output);
+        Assert.Equal(member.Path, result.Member);
+        Assert.Equal(new byte[] { 2, 7, 9 }, output.ToArray());
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(output.ToArray())), result.Sha256);
+        Assert.Equal(0, unused.Reads);
+        Assert.Throws<OperationCanceledException>(() =>
+            source.Lookup(Road, output: output, token: new CancellationToken(true)));
+        Assert.Equal(3L, output.Length);
+    }
 }
