@@ -290,9 +290,10 @@ public sealed class ProjectTests : IDisposable
                         Assert.True(window.Notice.IsVisible);
                         Assert.Contains("2 changed or unavailable", window.Notice.Text);
                         window.Height = 930;
-                        window.UpdateLayout();
-                        Assert.False(window.Notice.IsVisible);
-                        Assert.True(window.Verification.IsVisible);
+                        // A small Windows desktop can constrain the requested height.
+                        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
+                        Assert.Equal(window.ActualHeight < 800, window.Notice.IsVisible);
+                        Assert.NotEqual(window.Notice.IsVisible, window.Verification.IsVisible);
                         Assert.False(File.Exists(FileName + ".bak"));
                     }
                     catch (Exception ex) { failure = ex; }
