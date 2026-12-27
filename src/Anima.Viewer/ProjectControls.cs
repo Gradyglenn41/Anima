@@ -82,6 +82,8 @@ public partial class MainWindow
         thumbnails.Clear();
         previous.Clear();
         review.Edited -= MarkDirty;
+        relevant = null;
+        batchCursor = null;
         review = next;
         review.Edited += MarkDirty;
         destination = digest = requested = null;
@@ -134,12 +136,14 @@ public partial class MainWindow
     private Guid ReferenceFor(int slot) => slot > 0 ? sources[slot - 1].Provider.Reference : Guid.Empty;
     private int Slot(Guid key) => sources.FindIndex(s => s.Provider.Reference == key) + 1;
 
-    internal ProjectView CurrentView() => pendingPosition ?? new ProjectView(
+    internal ProjectView CurrentView() => (pendingPosition ?? new ProjectView(
         (string?)Queue.SelectedItem ?? Queues[0], (Categories.SelectedItem as Category)?.Name ?? "All categories",
         Folder.SelectedIndex > 0 ? (string)Folder.SelectedItem : "", Search.Text,
         ReferenceFor(FilterId), ReferenceFor(pin), page, Selected?.Key, scrollOffset, SizeSlider.Value,
         HideSame.IsChecked == true, HideRejected.IsChecked == true, Auto.IsChecked == true,
-        Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath);
+        Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath)) with {
+            Batch = batchCursor, Columns = relevant?.Select(ReferenceFor).ToArray()
+        };
 
     private async void SaveProject(object sender, RoutedEventArgs e) => await Save(false);
     private async void SaveCopy(object sender, RoutedEventArgs e) => await Save(true);
@@ -253,7 +257,7 @@ public partial class MainWindow
         {
             path = Path.GetFullPath(path);
             file = await Task.Run(() => ProjectFile.Read(path, backup, launchData));
-            if (!Queues.Contains(file.Data.View.Queue)) throw new InvalidDataException("Invalid review queue.");
+            if (!Queues.Contains(ReviewFilters.QueueName(file.Data.View.Queue))) throw new InvalidDataException("Invalid review queue.");
             // Ask before indexing the saved installation or discarding the live review.
             string? active = game ? root : launchData;
             if (file.Data.DifferentGame(active) &&
@@ -265,11 +269,12 @@ public partial class MainWindow
                 ProjectMessage("Open canceled");
                 return;
             }
+            var progress = new Progress<string>(message => { if (restoring) ProjectMessage(message); });
             next = await Task.Run(() =>
             {
-                var opened = file.Data.Open();
+                var opened = file.Data.Open(progress);
                 if (!backup) LooseBuild.AttachForReview(opened.Rows, path, file.Data.ProjectId,
-                    file.Data.Root, launchData, file.Data);
+                    file.Data.Root, launchData, file.Data, progress);
                 return opened;
             });
         }
@@ -309,7 +314,10 @@ public partial class MainWindow
         projectId = next.Data.ProjectId;
         if (!backup) { destination = path; digest = file.Digest; }
         dirty = backup;
-        RestoreView(next.Data.View);
+        var view = next.Data.View;
+        if (view.Queue == "New alternatives" && items.Any(row => row.Added == generation))
+            view = view with { Columns = null, Page = 0 };
+        RestoreView(view);
         ProjectMessage(backup ? "Recovered previous copy · Save As…" : "Opened · Autosave on");
         VerifyChoices();
         restoring = false;
@@ -333,9 +341,11 @@ public partial class MainWindow
     private void RestoreView(ProjectView view)
     {
         updating = true;
+        batchCursor = view.Batch;
+        relevant = view.Columns?.Select(Slot).Where(id => id > 0).ToArray();
         pin = Slot(view.Pin);
         page = view.Page;
-        Queue.SelectedItem = view.Queue;
+        Queue.SelectedItem = ReviewFilters.QueueName(view.Queue);
         Search.Text = view.Search;
         SizeSlider.Value = view.Size;
         HideSame.IsChecked = view.Collapse;
@@ -347,7 +357,7 @@ public partial class MainWindow
         Mode.Content = "Inspect  ·  Space";
         BindSources(view.Filter, view.Folder, view.Category);
         // A hash-dependent queue may be empty until the first verification or scan.
-        pendingPosition = view.Focus != null && Queue.SelectedIndex is 2 or 3 or 7 or 8 ? view : null;
+        pendingPosition = view.Focus != null && Queue.SelectedIndex is 2 or 3 or 7 or 8 or 11 or 12 ? view : null;
         FilterPaths(view.Focus, strict: pendingPosition != null, resume: view);
     }
 
@@ -395,14 +405,21 @@ public partial class MainWindow
         Verification.Text = "";
         try
         {
+            IProgress<int> progress = new Progress<int>(number =>
+            {
+                if (verification == job && !job.IsCancellationRequested)
+                    Verification.Text = $"Revalidating sources · choice {number:N0} / {work.Length:N0}";
+            });
             var pending = new Queue<(TextureSet Row, Decision? Pick)>(work);
             while (pending.Count > 0)
             {
                 var batch = new (TextureSet Row, Decision? Pick)[Math.Min(12, pending.Count)];
                 for (int i = 0; i < batch.Length; i++) batch[i] = pending.Dequeue();
-                Verification.Text = $"Verifying choices   {count:N0} / {work.Length:N0}";
-                var results = await Task.Run(() => batch.Select(pair =>
-                    pair.Row.Revalidate(baseline, pair.Pick!, job.Token)).ToArray());
+                var results = await Task.Run(() => batch.Select((pair, i) =>
+                {
+                    progress.Report(count + i + 1);
+                    return pair.Row.Revalidate(baseline, pair.Pick!, job.Token);
+                }).ToArray());
                 if (job.IsCancellationRequested) return;
                 foreach (var (pair, reads) in batch.Zip(results))
                 {
@@ -416,7 +433,7 @@ public partial class MainWindow
             }
             if (work.Length == 0) return;
             Verification.Text = $"Checked {count:N0}   ·   {work.Count(p => Stale(p.Row)):N0} changed or unavailable";
-            if (Queue.SelectedIndex is 0 or 3 or 8) RefreshQueue();
+            if (Queue.SelectedIndex is 0 or 3 or 8 or 11 or 12 or 13) RefreshQueue();
             else { UpdateCounts(); RefreshStats(Files.Items.Count); UpdateDecision(); }
             foreach (var grid in realized.Where(g => g.DataContext is TextureSet row && review.Get(row.Key) != null).ToArray())
                 Populate(grid);

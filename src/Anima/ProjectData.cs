@@ -8,6 +8,8 @@ internal record ProjectView(string Queue, string Category, string Folder, string
     Guid Filter, Guid Pin, int Page, string? Focus, double Scroll, double Size,
     bool Collapse, bool HideExcluded, bool Advance, bool Inspect, bool Maps, string? Map)
 {
+    public Guid[]? Columns { get; init; }
+    public BatchCursor? Batch { get; init; }
     public static ProjectView Start => new("Needs review", "All categories", "", "", default, default,
         0, null, 0, 132, true, false, false, false, false, null);
 }
@@ -22,7 +24,10 @@ internal record MapProof(string Status, long? Size, string? Sha256, string? Memb
 internal record MapOverride(Guid Source, MapProof Evidence, string? BaselineHash);
 internal record SavedChoice(string Action, Guid? Source, bool Locked, bool Pending, string? Scope, int Generation,
     Dictionary<string, MapProof>? Maps, Dictionary<string, MapProof>? Baseline,
-    Dictionary<string, MapOverride> Exceptions);
+    Dictionary<string, MapOverride> Exceptions)
+{
+    public string? Hold { get; init; }
+}
 internal record Exclusion(string Key, Guid Source);
 internal record ProjectData(int Version, string Name, string Root, bool Game, ProjectInput[] Sources,
     Dictionary<string, SavedChoice> Choices, Exclusion[] Exclusions, ProjectView View, int Generation,
@@ -30,6 +35,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
 {
     public const int Current = 1;
     // Absent in early version 1 files. Assign at the next explicit save.
+    public Dictionary<string, Guid[]>? AddedSources { get; init; }
     public Guid ProjectId { get; init; }
 
     public bool DifferentGame(string? dataRoot) => Game && dataRoot != null &&
@@ -55,11 +61,15 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
             var d = p.Value;
             return new SavedChoice(d.Action, d.Source?.Reference, d.Locked, d.Pending, d.Scope, d.Generation,
                 Proof(d.Group), Proof(d.Baseline), d.Exceptions.ToDictionary(e => e.Key,
-                    e => new MapOverride(e.Value.Source!.Reference, MapProof.From(e.Value.Reviewed!), e.Value.BaselineHash)));
+                    e => new MapOverride(e.Value.Source!.Reference, MapProof.From(e.Value.Reviewed!), e.Value.BaselineHash))) { Hold = d.Hold };
         });
         return new(Current, name, root, game, providers, choices,
             review.Exclusions.Select(e => new Exclusion(e.Key, Guid.Parse(e.Origin))).ToArray(),
-            view, generation, rows.Where(r => r.Added > 0).ToDictionary(r => r.Key, r => r.Added));
+            view, generation, rows.Where(r => r.Added > 0).ToDictionary(r => r.Key, r => r.Added))
+        {
+            AddedSources = rows.Where(r => r.AddedSources.Count != 0)
+                .ToDictionary(r => r.Key, r => r.AddedSources.ToArray())
+        };
     }
 
     public void Validate()
@@ -102,6 +112,16 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
                     s.Origin.StartsWith(folder.Origin + "\\", StringComparison.OrdinalIgnoreCase));
         bool Known(Guid id) => id == Guid.Empty || sources.ContainsKey(id);
         Require(Known(View.Filter) && Known(View.Pin) && View.Page <= Sources.Length);
+        if (View.Columns != null)
+            Require(View.Columns.All(sources.ContainsKey) && View.Columns.Distinct().Count() == View.Columns.Length);
+        if (AddedSources != null)
+            foreach (var (key, ids) in AddedSources)
+                Require(Alternatives.ContainsKey(key) && ids.All(sources.ContainsKey));
+        if (View.Batch != null)
+        {
+            Key(View.Batch.Key);
+            Require(sources.ContainsKey(View.Batch.Provider));
+        }
         if (View.Focus != null) Key(View.Focus);
         if (View.Folder != "") Key(View.Folder!);
         if (View.Map != null) { Key(View.Map); Require(TextureSource.IsDds(View.Map) && TextureSource.Stem(View.Map) == View.Focus); }
@@ -120,6 +140,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
         {
             Key(key);
             Require(d.Generation >= 0 && d.Generation <= Generation);
+            Require(d.Hold == null || d.Pending && d.Hold.Length is > 0 and <= 120 && !d.Hold.Any(char.IsControl));
             if (d.Source is Guid id) Require(Known(id));
             Require(d.Action switch
             {
@@ -146,7 +167,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
         foreach (var (key, added) in Alternatives) { Key(key); Require(added > 0 && added <= Generation); }
     }
 
-    public OpenedProject Open()
+    public OpenedProject Open(IProgress<string>? progress = null)
     {
         Validate();
         Inspector.Root(Root);
@@ -164,7 +185,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
                     { Reference = child.Key }, child.Paths));
         }
         var inputs = roots.Select(s => new Candidate(s.Origin, s.Mapping)).ToList();
-        var sources = TextureSource.Refresh(inputs, offline);
+        var sources = TextureSource.Refresh(inputs, offline, progress);
         Identify(sources);
         var providers = sources.ToDictionary(s => s.Provider.Reference, s => s.Provider);
         providers.Add(Guid.Empty, new Provider(0, Root, "baseline"));
@@ -177,7 +198,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
                 Group: d.Maps == null ? null : Make(source!, d.Maps),
                 Baseline: d.Baseline == null ? null : Make(providers[Guid.Empty], d.Baseline))
             {
-                Scope = d.Scope, Generation = d.Generation,
+                Scope = d.Scope, Hold = d.Hold, Generation = d.Generation,
                 Exceptions = d.Exceptions.ToImmutableDictionary(e => e.Key, e =>
                 {
                     var p = providers[e.Value.Source];
@@ -192,8 +213,10 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
         foreach (var row in rows)
         {
             row.Added = Alternatives.GetValueOrDefault(row.Key);
-            if (row.Sources.Values.Any(s => !saved.TryGetValue(s.Provider.Reference, out var paths) ||
-                !row.Members(s).Any(paths.Contains))) row.Added = Generation + 1;
+            var added = row.Sources.Values.Where(s => !saved.TryGetValue(s.Provider.Reference, out var paths) ||
+                !row.Members(s).Any(paths.Contains)).Select(s => s.Provider.Reference).ToArray();
+            if (added.Length != 0) row.Added = Generation + 1;
+            row.AddedSources.UnionWith(added.Length != 0 ? added : AddedSources?.GetValueOrDefault(row.Key) ?? []);
         }
         return new(this, inputs, sources, review, rows);
     }

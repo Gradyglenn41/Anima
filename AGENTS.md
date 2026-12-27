@@ -1,6 +1,6 @@
 # Working on Anima
 
-Next is **1D.4 · Review efficiency and navigation** in [issue #29](https://github.com/Gradyglenn41/Anima/issues/29). Read the [phase plan](ROADMAP.md#phase-1d4), [collection findings](docs/PHASE_1D3.md), [build safeguards](docs/PHASE_1D2.md) and [viewer workflow](README.md#approve-and-build). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
+Next is **1D.5 · Flexible visual comparisons** in [#31](https://github.com/Gradyglenn41/Anima/issues/31), including [preview profiling · #32](https://github.com/Gradyglenn41/Anima/issues/32). Read the [phase plan](ROADMAP.md#phase-1d5), [1D.4 findings and corrections](docs/PHASE_1D4.md), [build safeguards](docs/PHASE_1D2.md) and [viewer workflow](README.md#compare-visually). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
 
 ## Working agreement
 
@@ -18,15 +18,17 @@ Next is **1D.4 · Review efficiency and navigation** in [issue #29](https://gith
 
 When a private assignment authorizes visual delivery, use only its verified owner-only phase folder for reviewed comparison PNGs. Keep raw evidence local and keep private links and folder IDs out of GitHub. The command-line checks need no screenshots.
 
-## Phase 1D.4
+## Phase 1D.5
 
-- Work in four small checkpoints on one branch for #29. Start with Approve & Continue, then relevant columns, focused queues and progress reporting. Reuse existing controls, review state and queue logic. Preserve v1 projects and stable provider identities.
-- Advance within the six-card scope. Never approve hidden cards. Keep blocked and individually deferred work reachable with counts, reasons and retry. Protect one-page undo/redo, saved position, pins and stable 1–4 keyboard choices. Do not reshuffle columns per row or silently change a provider filter.
-- Compare against the 1D.3 sample of 36 ready and 10 blocked cards. Record automatic repeats, actions, pages, first preview, verification waits and peak working set. Distinguish cold and warm observations and human versus automated timings. Use disposable copies. For road samples use Northern Roads and exclude Blended Roads assets and plugin.
-- Exercise save/reopen, refresh, new alternatives, source changes, empty and oversized maps, and a focused isolated MO2 loose-output check with restoration. Keep raw evidence private. Submit a draft PR with synthetic tests and sanitized `docs/PHASE_1D4.md`. Leave #29 open for owner review. Defer #7, #8, rendering work, SQLite and persistent caching.
+- Work in four checkpoints on one branch for #31. Reuse WPF Overview and Inspect. Deliver adaptive layouts and fullscreen, a temporary shortlist, bounded preview loading with measurements for #32, then Windows verification. Keep six-card batch review independent of pane count.
+- Count Current as the first of 2–6 panes. Preserve stable provider identities and labeled shortcuts while navigating. Never reassign a key silently. Reflow on deliberate layout changes. Restore window state and focus on fullscreen exit. Keep pinned, unavailable and unresolved providers identifiable.
+- Scope temporary hiding to the current comparison. Offer restore and restore all. Never turn hiding into a saved exclusion or selection. Preserve explicit picks, map exceptions, linked normals, filters and v1 projects. Keep original bytes and hashes authoritative even when showing a reduced preview.
+- Measure 4K/8K navigation before and after, including time to useful images, peak and settled memory. Bound decode work and stale results. Keep the preview cap. Avoid increasing caches, forcing collection or adding a renderer. Document limitations honestly.
+- Use disposable samples, including Northern Roads with Blended Roads assets and plugin excluded. Check the three #30 corrections in Windows, both publish configurations and a focused isolated MO2 output and rollback. Submit a single draft PR with tests and sanitized `docs/PHASE_1D5.md`. Leave #31 and #32 open for owner review. Defer import (#7), packing (#8), split sliders, flicker and mesh rendering.
 
 ## Approval and output invariants
 
+- Inside Review batch, bound undo and redo to edits in that dialog. Preserve global history outside it. Advance after the last displayed key and wrap only at the end. If retry changes scope, retain holds and require a fresh view before approval.
 - Keep zero-byte DDS files visible for diagnosis. Flag them as empty and block the affected effective set from approval and export, including optional maps and saved choices. Allow a verified explicit replacement. Keep the original provider warning and preserve unrelated decisions. A valid hash alone cannot establish usable texture content.
 - Confirm output ownership, paths and hashes on reopen and reindex. If Current matches prior output, preserve the provider and ask for the output to be disabled before accepting that baseline. Validate kept bases and map exceptions separately. Stream approved bytes into staging with a bounded buffer and verify the staged hashes. Keep the 128 MiB limit on preview capture only.
 - **A · Approve.** Preview the scoped contact sheet and counts before accepting a batch. Apply provider, category and folder preferences in that order. Protect explicit picks, map exceptions, locks, exclusions and deferrals. Approval applies only to the displayed decisions and evidence. A pending default grants no permission to copy.

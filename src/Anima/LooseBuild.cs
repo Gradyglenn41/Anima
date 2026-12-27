@@ -48,25 +48,25 @@ internal static class LooseBuild
     }
 
     public static BuildRecord? Previous(string project, ProjectData data, string? launchData,
-        CancellationToken token = default)
+        CancellationToken token = default, IProgress<string>? progress = null)
     {
         CheckLocation(project, data, launchData);
         var folder = Folder(project);
         if (!Exists(folder)) return null;
-        return Inspect(folder, project, data, token);
+        return Inspect(folder, project, data, token, progress);
     }
 
     // Each new index gets fresh ownership evidence. A missing or damaged
     // output still permits review, but cannot explain away a baseline change.
     public static void AttachForReview(TextureSet[] rows, string? project, Guid owner,
-        string root, string? launchData, ProjectData? opened = null)
+        string root, string? launchData, ProjectData? opened = null, IProgress<string>? progress = null)
     {
         if (project == null || owner == Guid.Empty) return;
         try
         {
             var data = opened ?? ProjectFile.Read(project, launchData: launchData).Data;
             if (data.ProjectId == owner && data.Root == root)
-                Previous(project, data, launchData)?.Attach(rows);
+                Previous(project, data, launchData, progress: progress)?.Attach(rows);
         }
         catch (Exception ex) when (Bsa.ReadFailure(ex) || ex is JsonException)
         {
@@ -74,7 +74,8 @@ internal static class LooseBuild
         }
     }
 
-    private static BuildRecord Inspect(string folder, string project, ProjectData data, CancellationToken token)
+    private static BuildRecord Inspect(string folder, string project, ProjectData data, CancellationToken token,
+        IProgress<string>? progress = null)
     {
         Inspector.Root(folder);
         string manifest = Inspector.RegularFile(Path.Combine(folder, Manifest));
@@ -87,8 +88,10 @@ internal static class LooseBuild
 
         var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Manifest, Payload };
         string payload = Inspector.Root(Path.Combine(folder, Payload));
-        foreach (var file in record.Files)
+        for (int i = 0; i < record.Files.Length; i++)
         {
+            var file = record.Files[i];
+            progress?.Report($"Checking previous output · file {i + 1:N0} / {record.Files.Length:N0}");
             token.ThrowIfCancellationRequested();
             if (file == null || string.IsNullOrEmpty(file.Path)) throw new InvalidDataException("Invalid manifest entry.");
             CheckPath(file.Path);
@@ -115,16 +118,17 @@ internal static class LooseBuild
         return record;
     }
 
-    public static ExportPlan Preview(string project, string digest, string? launchData, CancellationToken token)
+    public static ExportPlan Preview(string project, string digest, string? launchData, CancellationToken token,
+        IProgress<string>? progress = null)
     {
         var saved = ProjectFile.Read(project, launchData: launchData);
         if (saved.Digest != digest) throw new IOException("Project changed. Reopen before building.");
-        var prior = Previous(project, saved.Data, launchData, token);
-        return ExportPlan.Create(saved.Data, launchData, token, prior);
+        var prior = Previous(project, saved.Data, launchData, token, progress);
+        return ExportPlan.Create(saved.Data, launchData, token, prior, progress);
     }
 
     public static string Publish(string project, string digest, string? launchData, ExportPlan preview,
-        CancellationToken token = default, IProgress<int>? progress = null)
+        CancellationToken token = default, IProgress<int>? progress = null, IProgress<string>? checking = null)
     {
         var data = preview.Project.Data;
         CheckLocation(project, data, launchData);
@@ -132,7 +136,7 @@ internal static class LooseBuild
         var folder = Folder(project);
         using var gate = new FileStream(folder + ".lock", FileMode.CreateNew, FileAccess.Write,
             FileShare.None, 1, FileOptions.DeleteOnClose);
-        var current = Preview(project, digest, launchData, token);
+        var current = Preview(project, digest, launchData, token, checking);
         if (!preview.Matches(current) || current.Project.Data.ProjectId != data.ProjectId)
             throw new IOException("Inputs changed after preview.");
         if (current.Files.Length == 0 && current.Blocked > 0)

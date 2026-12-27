@@ -16,8 +16,9 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Complete · Windows results](docs/PHASE_1D1.md) |
 | [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | [Complete · Windows results](docs/PHASE_1D2.md) |
 | [1D.3](https://github.com/Gradyglenn41/Anima/issues/27) | [Measure collection review and rebuilds](docs/PHASE_1D3.md). | Complete |
-| [1D.4](https://github.com/Gradyglenn41/Anima/issues/29) | [Continue batch review, surface competing textures and explain progress](#phase-1d4). | Next |
-| [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | After 1D.4 |
+| [1D.4](https://github.com/Gradyglenn41/Anima/issues/29) | [Continue batch review, surface competing textures and explain progress](docs/PHASE_1D4.md). | Complete |
+| [1D.5](https://github.com/Gradyglenn41/Anima/issues/31) | [Compare Current with up to five alternatives](#phase-1d5). | Next |
+| [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | After 1D.5 |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
 | [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
 | [2B](https://github.com/Gradyglenn41/Anima/issues/10) | Compare complete materials and seasonal or regional choices. | Later |
@@ -133,16 +134,26 @@ Known oversized companions can be verified without decoding. The subsequent revi
 
 #### Phase 1D.4
 
-[Review efficiency and navigation · #29](https://github.com/Gradyglenn41/Anima/issues/29). In 1D.3, 11 six-card pages yielded 36 approvals and 10 distinct blockers. Repeated blockers occupied 20 of 66 positions. Only 113 set keys had multiple candidate providers. Make it easy to find the decisions that matter and continue where the reviewer stopped.
+[Completed in #30](https://github.com/Gradyglenn41/Anima/pull/30) for [#29](https://github.com/Gradyglenn41/Anima/issues/29). The [Windows replay](docs/PHASE_1D4.md) approved 36 sets in eight pages with zero automatic blocker repeats. Review now prioritizes relevant providers, distinguishes verified baseline differences from provider coverage and reports verification progress. The follow-up bounds dialog history, continues from the last displayed key and preserves holds when a refreshed scope requires reopening.
 
-1. **A · Continuous review.** Keep the six-card dialog open. Approve & Continue accepts only visible ready choices as one undoable action. Advance to unseen cards in the same scope, including past a fully blocked page. Allow individual deferrals. Show counts, reasons and a way to revisit or retry blocked and deferred work. End clearly when no unseen cards remain. Resume using stable set and provider identities. Recheck changed inputs and scope before accepting decisions.
-2. **B · Relevant columns.** On entering New alternatives or Changed sources, prioritize Current, the saved choice, the relevant competitor and another alternative as space permits. Respect pins, locks, exclusions and explicit filters. Keep column numbers and hotkeys stable while scrolling. Provide All providers and indicate relevant options on another page. Preserve context across Inspect and Overview.
-3. **C · Focused navigation.** Extend existing queues for competing providers, verified baseline differences, new alternatives, needs attention and all textures. Include single-provider replacements against Current. Distinguish unscanned, identical, unresolved and changed results. Keep missing, empty, ambiguous or incompatible maps discoverable. Preserve existing v1 projects and saved queue names or translate those names on load.
-4. **D · Progress and memory.** Show the active stage during indexing, previous-output checks, source verification and export planning. Use real counts when known. Keep the UI responsive and retain cancellation and final verification. Measure cold and warm waits separately and record peak memory over repeated large-map navigation before tuning caches.
+#### Phase 1D.5
 
-**Acceptance.** Reproduce the 36 ready and 10 blocked mix or document a comparable fixture. Count unique cards, repeat positions, pages, approvals and user actions. Aim for zero automatically repeated blockers per unchanged pass. Test all-blocked and final pages, retry after repair, protected choices, undo/redo, save/reopen and adding a city provider while road columns are visible. Check the empty DDS guard, oversized preview limit and a verified disposable loose build. Record Windows results and remaining gaps in `docs/PHASE_1D4.md`.
+[Flexible visual comparisons · #31](https://github.com/Gradyglenn41/Anima/issues/31). Compare one set across **two to six total panes** including Current. This is independent of batch approval, which continues to show up to six different sets per page. Keep the multi-row Overview for browsing.
 
-**After 1D.4.** Start [1E · #7](https://github.com/Gradyglenn41/Anima/issues/7) with simple ZIP and 7z roots. Request an installed or extracted variant for ambiguous layouts. Revisit RAR only with representative inputs. Keep JSON, bounded previews and loose output. Defer packing, new rendering, SQLite and persistent caches.
+| Checkpoint | Outcome |
+| --- | --- |
+| **1D.5A · Layout** | Let the reviewer choose the pane count. Start with four where space allows. Keep Overview columns readable with paging. In Inspect use side-by-side for two or three, 2×2 for four and 3×2 for five or six. Fullscreen stays on the active monitor. Escape restores the prior window, view and focus. |
+| **1D.5B · Shortlist** | Keep Current visible, including an unresolved placeholder. Pin alternatives, temporarily hide candidates for this set and restore one or all. Reflow after deliberate layout changes. Keep labels, provider IDs and keys 1–6 aligned. Preserve filters, locks, exclusions, exceptions, linked normals, zoom, pan and map switching. Hiding a pane never approves, excludes or edits a decision. |
+| **1D.5C · Preview cost** | Profile the existing decode path first. Size previews to actual pane pixels where feasible. Prefer suitable DDS mip levels when supported. Request full detail on zoom within existing limits. Bound concurrent decodes and retained buffers, discard obsolete work and label reduced previews. Verify original bytes for approval and export. |
+| **1D.5D · Windows validation** | Exercise 2–6 panes, mixed resolutions, small windows and 4K, pins and paging, keyboard selection, fullscreen exit, rapid changes, missing and identical maps, differing normals and v1 reopen. Recheck all three #30 corrections, then verify a disposable loose build and isolated MO2 restoration. |
+
+**Memory evidence.** [#32](https://github.com/Gradyglenn41/Anima/issues/32) tracks profiling within this phase. The 1D.4 trial peaked at 3,927 MiB during 4K/8K inspection. The cause of residual working memory is unconfirmed. Compare time to first image, detail latency, peak and settled working set, managed memory and repeated passes. Distinguish retained thumbnails from transient full-size decodes. Keep the 128 MiB capture ceiling. Avoid forced collection and speculative cache expansion.
+
+**Handoff.** Submit one draft PR with focused tests and a sanitized `docs/PHASE_1D5.md`. Keep the layout useful for later [mesh comparisons](https://github.com/Gradyglenn41/Anima/issues/9). Defer split sliders, flicker, a new renderer, persistent caching and database changes.
+
+#### Phase 1E
+
+[Download import · #7](https://github.com/Gradyglenn41/Anima/issues/7) follows 1D.5. Inventory simple ZIP and 7z inputs, identify data roots and explicit variants, retain stable source and member identities, then compare against installed folders and verify loose exports. Review FOMOD metadata for hints. Request an installed or extracted variant when layouts are ambiguous. Defer a full installer and require representative inputs before considering RAR.
 
 ### Archive reading and output
 
