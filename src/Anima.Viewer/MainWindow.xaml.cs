@@ -22,6 +22,10 @@ public partial class MainWindow : Window
     private int revision;
     private bool indexing;
     private readonly SemaphoreSlim loader = new(1);
+    private CancellationTokenSource? previewJob;
+    private readonly System.Windows.Threading.DispatcherTimer detailTimer = new()
+        { Interval = TimeSpan.FromMilliseconds(180) };
+    private int displayedTarget;
 
     public MainWindow()
     {
@@ -29,6 +33,14 @@ public partial class MainWindow : Window
         PaneCount.ItemsSource = Enumerable.Range(2, 5);
         PaneCount.SelectedItem = paneCount;
         SizeChanged += (_, _) => LayoutChrome();
+        Panes.SizeChanged += (_, _) => QueueDetail();
+        detailTimer.Tick += (_, _) =>
+        {
+            detailTimer.Stop();
+            if (Selected != null && currentPath != null && !choosing && Inspect.IsVisible &&
+                visiblePreviews.Count != 0 && PreviewTarget() != displayedTarget)
+                LoadPath(Selected, currentPath, true);
+        };
         Queue.ItemsSource = Queues;
         Queue.SelectedIndex = 0;
         UpdateDecision();
@@ -500,6 +512,8 @@ public partial class MainWindow : Window
     private void ClearPreview()
     {
         revision++;
+        previewJob?.Cancel();
+        detailTimer.Stop();
         currentPath = null;
         visiblePreviews.Clear();
         Panes.Children.Clear();
@@ -539,45 +553,96 @@ public partial class MainWindow : Window
         if (!inspect) Redraw();
     }
 
-    private async void ShowPath(TextureSet row, string path)
+    private void QueueDetail()
     {
-        ClearPreview();
-        int ticket = revision;
-        currentPath = path;
-        PathLabel.Text = path;
-        PathLabel.ToolTip = path;
-        ShowMaps(row);
-        zoom = 1;
-        offset = default;
-        Scale.Content = "Fit";
-        Status.Text = "Loading linked previews…";
-        var ids = Columns();
-        string baseRoot = root!;
-        foreach (int id in ids)
+        detailTimer.Stop();
+        if (currentPath != null) detailTimer.Start();
+    }
+
+    private int PreviewTarget()
+    {
+        var dpi = VisualTreeHelper.GetDpi(Panes);
+        double width = Panes.ActualWidth / Panes.Columns * dpi.DpiScaleX;
+        double height = Math.Max(1, Panes.ActualHeight / Panes.Rows - 108) * dpi.DpiScaleY;
+        return DdsPreview.Target(Math.Min(width, height) * zoom, Columns().Length, zoom > 1);
+    }
+
+    private void ShowPath(TextureSet row, string path) => LoadPath(row, path, false);
+
+    private async void LoadPath(TextureSet row, string path, bool detail)
+    {
+        if (detail)
         {
-            var source = id == 0 ? null : sources[id - 1];
-            await loader.WaitAsync();
-            try
+            previewJob?.Cancel();
+            revision++;
+        }
+        else
+        {
+            bool linked = currentPath != null;
+            ClearPreview();
+            currentPath = path;
+            PathLabel.Text = path;
+            PathLabel.ToolTip = path;
+            ShowMaps(row);
+            if (!linked) { zoom = 1; offset = default; }
+            TransformImages();
+            BeginGrid();
+        }
+        using var job = new CancellationTokenSource();
+        previewJob = job;
+        var token = job.Token;
+        Status.Text = detail ? "Loading detail…" : "Loading linked previews…";
+        try
+        {
+            // Let WPF arrange the new grid before sizing a decode in device pixels.
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
+            token.ThrowIfCancellationRequested();
+            var ids = Columns();
+            int target = PreviewTarget();
+            string baseRoot = root!;
+            List<Preview> next = [];
+            foreach (int id in ids)
             {
-                if (ticket != revision) return;
+                var source = id == 0 ? null : sources[id - 1];
                 if (source != null && !row.Sources.ContainsKey(id))
                 {
-                    visiblePreviews.Add(new(source.Provider, new(id, "missing"), null, "No provider for this set"));
+                    next.Add(new(source.Provider, new(id, "missing"), null, "No provider for this set"));
                     continue;
                 }
-                var result = row.Results.GetValueOrDefault(id) ?? await Task.Run(() => row.Read(baseRoot, id));
-                if (ticket != revision) return;
-                Accept(row, result);
-                var preview = await Task.Run(() => Preview.Load(path, baseRoot, source, result.Maps.GetValueOrDefault(path)?.Size));
-                if (ticket != revision) return;
-                if (preview.Sample.Sha256 != result.Hash(path)) row.Changed = true;
-                visiblePreviews.Add(preview);
+                await loader.WaitAsync(token);
+                try
+                {
+                    var result = row.Results.GetValueOrDefault(id) ??
+                        await Task.Run(() => row.Read(baseRoot, id, token), token);
+                    token.ThrowIfCancellationRequested();
+                    Accept(row, result);
+                    var prior = detail ? visiblePreviews[next.Count] : null;
+                    if (prior?.Image is { } image && prior.Provider.Id == id &&
+                        prior.Sample.Sha256 == result.Hash(path) &&
+                        Math.Max(image.PixelWidth, image.PixelHeight) == Math.Min(target, prior.OriginalEdge))
+                    {
+                        next.Add(prior);
+                        continue;
+                    }
+                    var preview = await Task.Run(() => Preview.Load(path, baseRoot, source,
+                        result.Maps.GetValueOrDefault(path)?.Size, target, token), token);
+                    token.ThrowIfCancellationRequested();
+                    if (preview.Sample.Sha256 != result.Hash(path)) row.Changed = true;
+                    next.Add(preview);
+                }
+                finally { loader.Release(); }
             }
-            catch (Exception) { if (ticket == revision) Status.Text = "Preview failed"; return; }
-            finally { loader.Release(); }
+            token.ThrowIfCancellationRequested();
+            visiblePreviews.Clear();
+            visiblePreviews.AddRange(next);
+            displayedTarget = target;
+            RenderCards();
+            if (PreviewTarget() != target) QueueDetail();
+            ScheduleStats();
         }
-        RenderCards();
-        ScheduleStats();
+        catch (OperationCanceledException) when (job.IsCancellationRequested) { }
+        catch (Exception) { if (!job.IsCancellationRequested) Status.Text = "Preview failed · refresh to retry"; }
+        finally { if (previewJob == job) previewJob = null; }
     }
 
     private static Brush ColorOf(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
@@ -646,6 +711,7 @@ public partial class MainWindow : Window
         zoom = Math.Clamp(zoom * factor, 1, 16);
         if (zoom == 1) offset = default;
         TransformImages();
+        QueueDetail();
     }
 
     private void TransformImages()

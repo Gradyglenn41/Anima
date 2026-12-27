@@ -7,7 +7,20 @@ namespace Anima.Viewer;
 
 internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, string Detail)
 {
-    public static Preview Load(string path, string root, TextureSource? source, long? expectedSize = null)
+    // One capture and decode across Overview, Inspect and batch review.
+    private static readonly SemaphoreSlim Decoder = new(1);
+    public int OriginalEdge { get; init; }
+
+    public static Preview Load(string path, string root, TextureSource? source, long? expectedSize = null,
+        int target = 8192, CancellationToken token = default)
+    {
+        Decoder.Wait(token);
+        try { return Read(path, root, source, expectedSize, target, token); }
+        finally { Decoder.Release(); }
+    }
+
+    private static Preview Read(string path, string root, TextureSource? source, long? expectedSize,
+        int target, CancellationToken token)
     {
         var provider = source?.Provider ?? new Provider(0, root, "baseline");
         byte[]? data = null;
@@ -27,6 +40,7 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
         {
             sample = new(provider.Id, "read-error");
         }
+        token.ThrowIfCancellationRequested();
         if (sample.Size == 0) return new(provider, sample, null, "Empty DDS");
         if (sample.Sha256 != null && sample.Size > Inspector.PreviewLimit)
             return new(provider, sample, null, "Preview exceeds 128 MiB");
@@ -52,7 +66,8 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
                 (data.Length < 148 || BitConverter.ToUInt32(data, 132) != 3 ||
                  (BitConverter.ToUInt32(data, 136) & 4) != 0 || BitConverter.ToUInt32(data, 140) != 1))
                 return new(provider, sample, null, "Expected one 2D texture");
-            using var dds = Dds.Create(data, new PfimConfig());
+            var level = DdsPreview.Level(data, target, out int mip);
+            using var dds = Dds.Create(level, new PfimConfig());
             var format = dds.Format switch
             {
                 ImageFormat.Rgba32 => PixelFormats.Bgr32,
@@ -64,7 +79,12 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
             image.Freeze();
             string encoding = dds.Header10?.DxgiFormat.ToString() ?? dds.Header.PixelFormat.FourCC.ToString();
             if ((uint)header.PixelFormat.FourCC == 0) encoding = dds.Format.ToString();
-            return new(provider, sample, image, $"{dds.Width} × {dds.Height}    ·    {encoding}");
+            var output = DdsPreview.Fit(image, target);
+            string detail = mip > 0 ? $"Mip {mip} · " : output != image ? "Scaled · " : "Native · ";
+            detail += $"{output.PixelWidth} × {output.PixelHeight}";
+            if (output != image || mip > 0) detail += $" of {header.Width} × {header.Height}";
+            return new(provider, sample, output, $"{detail}   ·   {encoding}")
+                { OriginalEdge = (int)Math.Max(header.Width, header.Height) };
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

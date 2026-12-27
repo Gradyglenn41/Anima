@@ -50,4 +50,51 @@ public class ComparisonLayoutTests
         Assert.Equal([0, 4, 2], ProviderColumns.Pages(ids, [], pins, 0, 3)[0]);
         Assert.Equal([4, 2, 1, 3, 5], ProviderColumns.Pages(ids, [], pins, 0, 2).Select(p => p[1]));
     }
+
+    [Fact]
+    public void MipIsPreviewOnlyAndTruncationCannotSupplyPixels()
+    {
+        // An 8x8 BC1 top level followed by one 4x4 block with a red endpoint.
+        byte[] bytes = new byte[168];
+        void Field(int index, int value) => BitConverter.GetBytes(value).CopyTo(bytes, index);
+        "DDS "u8.CopyTo(bytes);
+        Field(4, 124);
+        Field(8, 0xa1007);
+        Field(12, 8);
+        Field(16, 8);
+        Field(20, 32);
+        Field(28, 2);
+        Field(76, 32);
+        Field(80, 4);
+        "DXT1"u8.CopyTo(bytes.AsSpan(84));
+        Field(108, 0x401008);
+        Field(160, 0xf800);
+        string home = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllBytes(Path.Combine(home, "road.dds"), bytes);
+            var small = Preview.Load("road.dds", home, null, target: 4);
+            var large = Preview.Load("road.dds", home, null, target: 8);
+            Assert.Equal(4, small.Image!.PixelWidth);
+            Assert.Equal(8, large.Image!.PixelWidth);
+            byte[] pixels = new byte[64];
+            small.Image.CopyPixels(pixels, 16, 0);
+            Assert.True(pixels[2] >= 248);
+            Assert.Equal(large.Sample, small.Sample);
+            Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), small.Sample.Sha256);
+            Assert.Throws<InvalidDataException>(() => DdsPreview.Level(bytes[..167], 4, out _));
+            using var cancel = new CancellationTokenSource();
+            cancel.Cancel();
+            Assert.Throws<OperationCanceledException>(() => Preview.Load("road.dds", home, null, token: cancel.Token));
+        }
+        finally { Directory.Delete(home, true); }
+    }
+
+    [Theory]
+    [InlineData(850, 6, false, 1024)]
+    [InlineData(5000, 6, false, 2048)]
+    [InlineData(5000, 6, true, 4096)]
+    [InlineData(5000, 2, true, 8192)]
+    public void TargetTracksPixelDemandAndBounds(int pixels, int panes, bool zoom, int expected) =>
+        Assert.Equal(expected, DdsPreview.Target(pixels, panes, zoom));
 }

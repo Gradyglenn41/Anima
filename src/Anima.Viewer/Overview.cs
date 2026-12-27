@@ -14,18 +14,6 @@ public partial class MainWindow
     private readonly SemaphoreSlim workers = new(2);
     private readonly HashSet<Grid> realized = [];
 
-    private static BitmapSource Shrink(BitmapSource image)
-    {
-        double ratio = Math.Min(1, 216d / Math.Max(image.PixelWidth, image.PixelHeight));
-        BitmapSource small = ratio == 1 ? image : new TransformedBitmap(image, new ScaleTransform(ratio, ratio));
-        int stride = (small.PixelWidth * small.Format.BitsPerPixel + 7) / 8;
-        byte[] pixels = new byte[stride * small.PixelHeight];
-        small.CopyPixels(pixels, stride, 0);
-        var copy = BitmapSource.Create(small.PixelWidth, small.PixelHeight, 96, 96, small.Format, null, pixels, stride);
-        copy.Freeze();
-        return copy;
-    }
-
     private void RowLoaded(object sender, RoutedEventArgs e)
     {
         var grid = (Grid)sender;
@@ -145,8 +133,8 @@ public partial class MainWindow
                         {
                             var loaded = await Task.Run(() =>
                             {
-                                var preview = Preview.Load(path, baseRoot, source, data.Maps[path].Size);
-                                return (preview.Sample.Sha256, Image: preview.Image == null ? null : Shrink(preview.Image), preview.Detail);
+                                var preview = Preview.Load(path, baseRoot, source, data.Maps[path].Size, 256, token);
+                                return (preview.Sample.Sha256, Image: preview.Image == null ? null : DdsPreview.Fit(preview.Image, 216), preview.Detail);
                             }, token);
                             token.ThrowIfCancellationRequested();
                             if (loaded.Sha256 != hash) row.Changed = true;
