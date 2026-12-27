@@ -61,4 +61,12 @@ A separate two-pass diagnostic peaked at 3,235 MiB. After leaving Inspect, three
 
 ## Decision
 
-Request owner review of the eight-page workflow, mixed-provider navigation and 8K memory cost. Keep [effective archive priority](https://github.com/Gradyglenn41/Anima/issues/4) unresolved. Reassess [download import](https://github.com/Gradyglenn41/Anima/issues/7) only after acceptance. JSON v1, loose output and existing preview and publication safeguards remain in place.
+The owner accepted the workflow and prioritized [1D.5 visual comparisons](https://github.com/Gradyglenn41/Anima/issues/31) with [memory profiling](https://github.com/Gradyglenn41/Anima/issues/32) before download import. Keep [effective archive priority](https://github.com/Gradyglenn41/Anima/issues/4) unresolved. JSON v1, loose output and existing preview and publication safeguards remain in place.
+
+### Corrections after the trial
+
+- Dialog undo and redo stop at the point the batch was opened. The main window retains earlier history.
+- Approval after a manual page jump advances past the last displayed key. Skipped pending cards return after the end of the list.
+- When retry changes the scope, the viewer retains holds, closes the stale dialog and prompts the reviewer to reopen it. A matching refresh returns only the requested cards for review.
+
+Synthetic tests cover these cases. The measurements and screenshots above predate the corrections. Repeat the three interactions in the next Windows trial.
