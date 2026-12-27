@@ -10,6 +10,28 @@ internal record Decision(string Action, Provider? Source = null, Sample? Reviewe
     public ImmutableDictionary<string, Decision> Exceptions { get; init; } =
         ImmutableDictionary<string, Decision>.Empty;
 
+    // Raw provider warnings stay visible on their tiles. Completion concerns
+    // the actual selection, including explicit repairs, not the original pack.
+    public string? SelectionWarning
+    {
+        get
+        {
+            if (Pending || Group == null) return "Pending";
+            if (Exceptions.Count == 0) return Group.Warning;
+            var maps = new Dictionary<string, Sample>(Group.Maps);
+            foreach (var (path, pick) in Exceptions)
+            {
+                if (pick.Reviewed?.Sha256 == null || pick.Source == null) return "Unchecked override";
+                if (Bundle.IsNormal(path) &&
+                    (maps.Keys.Any(p => Bundle.IsNormal(p) && p != path) ||
+                     Baseline?.Maps.Keys.Any(p => Bundle.IsNormal(p) && p != path) == true))
+                    return "Check normal type";
+                maps[path] = pick.Reviewed;
+            }
+            return new Bundle(Group.Source, maps).Warning;
+        }
+    }
+
     public Dictionary<string, Decision> Included()
     {
         var result = Exceptions.ToDictionary();

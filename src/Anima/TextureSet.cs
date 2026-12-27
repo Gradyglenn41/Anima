@@ -74,11 +74,34 @@ internal sealed class TextureSet(string key)
         return new(provider, maps);
     }
 
+    // The viewer captures both displayed bundles before starting background I/O.
+    // Never consult mutable UI results from the worker or commit an old preview.
+    public (Bundle Baseline, Bundle Pick)? Recheck(string root, Bundle before, Bundle seen,
+        string? path = null, Sample? preview = null)
+    {
+        var current = Read(root, 0);
+        var pick = seen.Source.Id == 0 ? current : Read(root, seen.Source.Id);
+        if (!before.SameRead(current) || !seen.SameRead(pick)) return null;
+        if (path != null && (preview?.Sha256 == null || !pick.Maps.TryGetValue(path, out var map) ||
+            preview.Id != pick.Source.Id || preview.Sha256 != map.Sha256 || preview.Member != map.Member))
+            return null;
+        return (current, pick);
+    }
+
     public void Accept(Bundle bundle)
     {
         int id = bundle.Source.Id;
         if (Results.TryGetValue(id, out var old) && !old.SameRead(bundle)) Changed = true;
         Results[id] = bundle;
+    }
+
+    public bool Resolved(Decision choice)
+    {
+        if (Changed || Stale(choice) || choice.SelectionWarning != null || !Results.ContainsKey(0))
+            return false;
+        bool Checked(Provider? source) => source != null && Results.Values.Any(r =>
+            r.Source.Origin == source.Origin && r.Source.Kind == source.Kind && r.Source.Error == null);
+        return Checked(choice.Source) && choice.Exceptions.Values.All(p => Checked(p.Source));
     }
 
     public bool NormalDiffers(Bundle other) => other.Hash(Base) is string color && other.NormalHash is string normal &&
@@ -88,10 +111,12 @@ internal sealed class TextureSet(string key)
     public bool Stale(Decision? choice)
     {
         if (choice == null) return false;
+        int? Find(Provider provider) => provider.Id == 0 ? 0 :
+            Sources.Values.FirstOrDefault(s => s.Provider.Error == null &&
+                s.Provider.Origin == provider.Origin && s.Provider.Kind == provider.Kind)?.Provider.Id;
         bool Different(Bundle previous)
         {
-            int? id = previous.Source.Id == 0 ? 0 :
-                Sources.Values.FirstOrDefault(s => s.Provider.Origin == previous.Source.Origin)?.Provider.Id;
+            int? id = Find(previous.Source);
             return id == null || Results.TryGetValue(id.Value, out var now) && !previous.SameRead(now);
         }
         return choice.Group != null && Different(choice.Group) ||
@@ -99,8 +124,7 @@ internal sealed class TextureSet(string key)
             choice.Exceptions.Any(pair =>
             {
                 var pick = pair.Value;
-                int? id = pick.Source!.Id == 0 ? 0 :
-                    Sources.Values.FirstOrDefault(s => s.Provider.Origin == pick.Source.Origin)?.Provider.Id;
+                int? id = Find(pick.Source!);
                 return id == null || Results.TryGetValue(id.Value, out var now) &&
                     (!now.Maps.TryGetValue(pair.Key, out var sample) || !Review.Matches(pick, now.Source, sample));
             });
@@ -122,7 +146,7 @@ internal record Bundle(Provider Source, Dictionary<string, Sample> Maps)
         Base == null ? (Normals.Any() ? "Normal only" : "No base") :
         NormalHash == null ? "Missing normal" : null;
 
-    public bool SameRead(Bundle other) => Source.Origin == other.Source.Origin &&
+    public bool SameRead(Bundle other) => Source.Origin == other.Source.Origin && Source.Kind == other.Source.Kind &&
         Maps.Count == other.Maps.Count && Maps.All(pair =>
             other.Maps.TryGetValue(pair.Key, out var sample) && sample.Member == pair.Value.Member &&
             sample.Sha256 == pair.Value.Sha256 && sample.Status == pair.Value.Status);

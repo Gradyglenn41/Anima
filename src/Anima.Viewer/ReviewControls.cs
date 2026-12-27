@@ -52,7 +52,8 @@ public partial class MainWindow
         {
             parts.Add(d.Action + (d.Source == null ? "" : " · " + ShortName(d.Source.Origin)));
             if (d.Exceptions.Count > 0) parts.Add($"{d.Exceptions.Count} map override(s)");
-            if (d.Pending || d.Group?.Warning != null) parts.Add("Pending");
+            if (d.Action != "Deferred" && d.SelectionWarning is string warning)
+                parts.Add(warning == "Pending" ? warning : $"Pending · {warning}");
             if (d.Locked) parts.Add("Locked");
         }
         if (parts.Count == 0) parts.Add(row.Results.Count == 0 ? "Unchecked" : Identical(row) ? "Identical set" : "Undecided");
@@ -75,7 +76,7 @@ public partial class MainWindow
         DecisionLabel.Foreground = ColorOf(row != null && Stale(row) ? "#FFBF81" : "#75E3C2");
     }
 
-    private async void SelectBundle(TextureSet row, int id)
+    private async void SelectBundle(TextureSet row, int id, string? path = null, Preview? map = null)
     {
         if (choosing || indexing || root == null || review.Get(row.Key)?.Locked == true) return;
         if (scan != null) { Status.Text = "Wait for the scan or cancel it before selecting"; return; }
@@ -86,20 +87,29 @@ public partial class MainWindow
             Status.Text = "Wait for the preview before choosing";
             return;
         }
-        if (review.Excluded(row.Key, seen.Source) || !seen.Included.Any()) return;
+        if (review.Excluded(row.Key, seen.Source)) return;
+        if (path == null ? !seen.Included.Any() : map?.Image == null || currentPath != path) return;
+        var prior = review.Get(row.Key);
         choosing = true;
         int ticket = revision;
         string baseRoot = root;
         try
         {
-            var current = await Task.Run(() => row.Read(baseRoot, 0));
-            var pick = id == 0 ? current : await Task.Run(() => row.Read(baseRoot, id));
-            if (ticket != revision || Selected != row) return;
-            if (!before.SameRead(current) || !seen.SameRead(pick))
+            var checkedPair = await Task.Run(() => row.Recheck(baseRoot, before, seen, path, map?.Sample));
+            if (ticket != revision || Selected != row || scan != null || review.Get(row.Key) != prior) return;
+            if (checkedPair == null)
             {
                 row.Changed = true;
+                Changed(row);
                 Status.Text = "Source changed since preview · refresh and review";
-                UpdateDecision();
+                return;
+            }
+            var (current, pick) = checkedPair.Value;
+            if (path != null)
+            {
+                review.Override(row.Key, path, new("Exception", pick.Source, pick.Maps[path],
+                    BaselineHash: current.Hash(path)));
+                Changed(row);
                 return;
             }
             if (pick.PreviewPath == null || pick.Hash(pick.PreviewPath) is not string hash ||
@@ -246,11 +256,8 @@ public partial class MainWindow
         buttons.Children.Add(select);
         if (ShowDetails.IsChecked == true)
         {
-            var exception = ActionButton("Use map", () =>
-            {
-                review.Override(row.Key, path, new("Exception", provider, preview.Sample, BaselineHash: row.Results[0].Hash(path)));
-                Changed(row);
-            }, unlocked && !excluded && preview.Image != null && preview.Sample.Sha256 == data.Hash(path));
+            var exception = ActionButton("Use map", () => SelectBundle(row, id, path, preview),
+                unlocked && !excluded && preview.Image != null && preview.Sample.Sha256 == data.Hash(path));
             if (CurrentPick(path)?.Origin == provider.Origin) exception.Style = (Style)FindResource("Primary");
             buttons.Children.Add(exception);
         }

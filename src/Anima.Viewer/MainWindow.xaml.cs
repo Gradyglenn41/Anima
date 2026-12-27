@@ -127,6 +127,36 @@ public partial class MainWindow : Window
 
     private async void Refresh(object sender, RoutedEventArgs e) => await Index(Selected?.Key);
 
+    private async void LocateInput(object sender, RoutedEventArgs e)
+    {
+        if (indexing || FilterId == 0) return;
+        var provider = sources[FilterId - 1].Provider;
+        if (provider.Error == null || provider.Parent != null) return;
+        int slot = sources.Take(FilterId - 1).Count(s => s.Provider.Parent == null);
+        string path;
+        if (provider.Kind == "folder")
+        {
+            var picker = new OpenFolderDialog { Title = "Locate moved mod folder" };
+            if (picker.ShowDialog(this) != true) return;
+            path = picker.FolderName;
+        }
+        else
+        {
+            var picker = new OpenFileDialog { Filter = provider.Kind == "dds" ? "DDS|*.dds" : "SSE BSA|*.bsa" };
+            if (picker.ShowDialog(this) != true) return;
+            path = picker.FileName;
+        }
+        var replacement = inputs.ToArray();
+        replacement[slot] = replacement[slot] with { Origin = path };
+        await Index(Selected?.Key, relocation: (slot, replacement));
+    }
+
+    private void UpdateLocate()
+    {
+        Locate.Visibility = FilterId > 0 && sources[FilterId - 1].Provider is { Error: not null, Parent: null }
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private static readonly string[] Queues = ["Needs review", "New alternatives", "Multiple distinct conflicts",
         "Changed sources", "Incomplete sets", "Deferred", "Selected", "Identical", "Unresolved", "All sets"];
     private record Category(string Name, string Counts, string Remaining);
@@ -139,7 +169,8 @@ public partial class MainWindow : Window
     private CancellationTokenSource? scan;
     private readonly Dictionary<string, Bundle[]> previous = [];
 
-    private async Task Index(string? first = null, List<Candidate>? additions = null)
+    private async Task Index(string? first = null, List<Candidate>? additions = null,
+        (int Slot, Candidate[] Inputs)? relocation = null)
     {
         if (root == null || indexing) return;
         indexing = true;
@@ -155,11 +186,23 @@ public partial class MainWindow : Window
         {
             var indexed = await Task.Run(() =>
             {
-                var providers = additions == null ? TextureSource.Index(inputs) :
-                    sources.Concat(TextureSource.Index(additions, count)).ToList();
+                IReadOnlyList<Candidate> candidates = relocation is { } move ? move.Inputs : inputs;
+                var providers = additions != null ? sources.Concat(TextureSource.Index(additions, count)).ToList()
+                    : count == 0 ? TextureSource.Index(inputs) : TextureSource.Refresh(candidates, sources);
+                if (relocation is { } target)
+                {
+                    var source = providers.Where(s => s.Provider.Parent == null).ElementAt(target.Slot);
+                    if (source.Provider.Error != null)
+                        throw new ArgumentException("Cannot open replacement. Original input retained.");
+                }
                 return (providers, rows: TextureSet.Group(providers));
             });
-            if (additions != null) inputs.AddRange(additions);
+            if (relocation is { } located) inputs[located.Slot] = located.Inputs[located.Slot];
+            if (additions != null)
+            {
+                if (count == 0) inputs.Clear(); // Discard only a failed initial command line.
+                inputs.AddRange(additions);
+            }
             generation++;
             if (additions == null)
             {
@@ -192,6 +235,7 @@ public partial class MainWindow : Window
                 (s.Provider.Error != null ? "Failed · " : "") + ShortName(s.Provider.Origin))
                 .Prepend($"All providers   ·   {sources.Count}").ToArray();
             Filter.SelectedIndex = filter;
+            UpdateLocate();
             Folder.ItemsSource = items.Select(r => r.Folder).Distinct().Order(StringComparer.Ordinal)
                 .Prepend("All folders").ToArray();
             Folder.SelectedIndex = folder == null ? 0 : Math.Max(0, Folder.Items.IndexOf(folder));
@@ -205,15 +249,8 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Status.Text = ex is ArgumentException ? ex.Message : "Index failed · check paths and refresh";
-            if (additions != null) OpenSelected();
-            else
-            {
-                items = scope = [];
-                sources = [];
-                inputs.Clear();
-                Files.ItemsSource = null;
-                Headers.Children.Clear();
-            }
+            // The previous index and decisions remain available for a retry.
+            OpenSelected();
         }
         finally { indexing = updating = false; Sidebar.IsEnabled = Files.IsEnabled = true; }
     }
@@ -228,7 +265,7 @@ public partial class MainWindow : Window
     private void Accept(TextureSet row, Bundle result)
     {
         if (previous.TryGetValue(row.Key, out var before) &&
-            before.FirstOrDefault(b => b.Source.Origin == result.Source.Origin) is Bundle prior &&
+            before.FirstOrDefault(b => b.Source.Error == null && b.Source.Origin == result.Source.Origin && b.Source.Kind == result.Source.Kind) is Bundle prior &&
             !prior.SameRead(result)) row.Changed = true;
         row.Accept(result);
     }
@@ -245,7 +282,7 @@ public partial class MainWindow : Window
             Status.Text = "Scan canceled · partial results retained";
             return;
         }
-        if (root == null || scope.Length == 0 || indexing) return;
+        if (root == null || scope.Length == 0 || indexing || choosing) return;
         using var job = new CancellationTokenSource();
         scan = job;
         Scan.Content = "Cancel scan";
@@ -280,9 +317,7 @@ public partial class MainWindow : Window
         if (choice == null) return !IsNew(row) && row.Results.Count == row.Sources.Count + 1 &&
             row.Results.TryGetValue(0, out var current) && !row.Changed &&
             row.Sources.Keys.All(id => row.Results.TryGetValue(id, out var data) && data.Duplicate(current));
-        if (choice.Group == null || choice.Group.Warning != null || Stale(row) || IsNew(row)) return false;
-        return row.Results.ContainsKey(0) && row.Results.Values.Any(r => r.Source.Origin == choice.Source?.Origin) &&
-            choice.Exceptions.Values.All(d => row.Results.Values.Any(r => r.Source.Origin == d.Source?.Origin));
+        return !IsNew(row) && row.Resolved(choice);
     }
 
     private bool Matches(TextureSet row)
@@ -343,7 +378,7 @@ public partial class MainWindow : Window
     {
         if (!IsLoaded || updating || indexing) return;
         StopScan();
-        if (sender == Filter) page = 0;
+        if (sender == Filter) { page = 0; UpdateLocate(); }
         FilterPaths(Selected?.Key);
     }
 
@@ -374,7 +409,7 @@ public partial class MainWindow : Window
         if (pick != null) Files.ScrollIntoView(pick);
         updating = false;
         if (pick == null && Inspect.IsVisible) SetInspect(false);
-        Status.Text = sources.Any(s => s.Provider.Error != null) ? "Archive index failed · see provider list" :
+        Status.Text = sources.Any(s => s.Provider.Error != null) ? "Provider unavailable · see provider list and refresh to retry" :
             strict && pick == null ? "No matching candidate path" :
             items.Length == 0 ? "Set a base, then drop folders, mapped DDS files or SSE archives" :
             pick == null ? "No matches · scan this scope or change filters" :
@@ -445,6 +480,7 @@ public partial class MainWindow : Window
                 title.Children.Add(button);
             }
             string name = provider == null ? "Current" : $"{id:00}  {ShortName(provider.Origin)}";
+            if (provider?.Error != null) name = "Unavailable · " + name;
             var text = Label($"{++number}    {name}", id == 0 ? "#75E3C2" : "#C6BEFF", 14);
             text.FontWeight = FontWeights.SemiBold;
             text.ToolTip = provider?.Origin ?? root;

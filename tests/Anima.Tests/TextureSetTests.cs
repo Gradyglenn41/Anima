@@ -157,4 +157,114 @@ public sealed class TextureSetTests : IDisposable
         Assert.Null(row.Results[0].Base);
         Assert.True(row.NormalDiffers(second));
     }
+
+    [Fact]
+    public void RefreshKeepsMissingProviderNamesAndOtherPacksAndAllowsRetry()
+    {
+        Candidate[] inputs = [new(Pack), new(Base)];
+        var indexed = TextureSource.Index(inputs);
+        var row = TextureSet.Group(indexed).Single();
+        var review = new Review();
+        review.Pick(Road, row.Read(Base, 1), row.Read(Base, 0), 1);
+        var pick = review.Get(Road)!;
+        string moved = Pack + "-moved";
+        Directory.Move(Pack, moved);
+
+        var unavailable = TextureSource.Refresh(inputs, indexed);
+        var refreshed = TextureSet.Group(unavailable).Single();
+        Assert.Equal("unavailable", unavailable[0].Provider.Error);
+        Assert.Equal("read-error", unavailable[0].Lookup(Road + ".dds").Status);
+        Assert.True(refreshed.Stale(pick));
+        Assert.True(refreshed.Read(Base, 2).Duplicate(row.Read(Base, 0)));
+        Assert.Same(pick, review.Get(Road));
+
+        var relocated = TextureSource.Refresh([new(moved), new(Base)], unavailable);
+        Assert.Equal(moved, relocated[0].Provider.Origin);
+        Assert.True(TextureSet.Group(relocated).Single().Stale(pick));
+
+        Directory.Move(moved, Pack);
+        var retried = TextureSet.Group(TextureSource.Refresh(inputs, unavailable)).Single();
+        retried.Accept(retried.Read(Base, 0));
+        retried.Accept(retried.Read(Base, 1));
+        Assert.True(retried.Resolved(pick));
+    }
+
+    [Fact]
+    public void MissingMappedFileDoesNotRenumberOrSuppressHealthyInput()
+    {
+        string file = Put(Pack, Road + "_n");
+        Candidate[] inputs = [new(file, Road + "_n.dds"), new(Base)];
+        var indexed = TextureSource.Index(inputs);
+        File.Delete(file);
+        var refreshed = TextureSource.Refresh(inputs, indexed);
+        Assert.True(refreshed[0].Contains(Road + "_n.dds"));
+        Assert.Null(refreshed[0].Lookup(Road + "_n.dds").Sha256);
+        Assert.Equal(2, refreshed[1].Provider.Id);
+        Assert.NotNull(refreshed[1].Lookup(Road + ".dds").Sha256);
+    }
+
+    [Fact]
+    public void OverrideRechecksBothInputsAndExactPreviewBeforeAccepting()
+    {
+        var row = Group().Single();
+        string path = Road + "_n.dds";
+        var baseline = row.Read(Base, 0);
+        var pack = row.Read(Base, 1);
+        var preview = pack.Maps[path];
+        Assert.NotNull(row.Recheck(Base, baseline, pack, path, preview));
+        Assert.Null(row.Recheck(Base, baseline, pack, path, preview with { Member = "other" }));
+        Assert.Null(row.Recheck(Base, baseline, pack, path, preview with { Id = 0 }));
+        Put(Pack, Road + "_n", "changed");
+        Assert.Null(row.Recheck(Base, baseline, pack, path, preview));
+        Assert.Null(row.Recheck(Base, baseline, row.Read(Base, 1), path, preview));
+        Put(Pack, Road + "_n", "replacement");
+        Put(Base, Road + "_n", "changed baseline");
+        Assert.Null(row.Recheck(Base, baseline, pack, path, preview));
+        Assert.Null(row.Recheck(Base, baseline, baseline, path, baseline.Maps[path]));
+    }
+
+    [Fact]
+    public void ExplicitMatchingNormalCompletesSelectionUntilUndoneOrChanged()
+    {
+        File.Delete(Path.Combine(Pack, Road + "_n.dds"));
+        string donor = Path.Combine(root, "normal-pack");
+        Put(donor, Road + "_n", "other normal");
+        var row = TextureSet.Group(TextureSource.Index([new(Pack), new(donor)])).Single();
+        foreach (int id in new[] { 0, 1, 2 }) row.Accept(row.Read(Base, id));
+        var review = new Review();
+        review.Pick(Road, row.Results[1], row.Results[0], 1);
+        Assert.False(row.Resolved(review.Get(Road)!));
+        string path = Road + "_n.dds";
+        var normal = row.Results[2];
+        review.Override(Road, path, new("Exception", normal.Source, normal.Maps[path]));
+        var repaired = review.Get(Road)!;
+        Assert.True(row.Resolved(repaired));
+        Assert.Equal("Missing normal", repaired.Group!.Warning);
+        Assert.Equal(donor, repaired.Included()[path].Source!.Origin);
+        review.Move(false);
+        Assert.False(row.Resolved(review.Get(Road)!));
+        review.Move(true);
+        Assert.True(row.Resolved(review.Get(Road)!));
+        review.Override(Road, path, null);
+        Assert.False(row.Resolved(review.Get(Road)!));
+        Put(donor, Road + "_n", "updated normal");
+        row.Accept(row.Read(Base, 2));
+        Assert.True(row.Stale(repaired));
+        Assert.False(row.Resolved(repaired));
+    }
+
+    [Fact]
+    public void ConflictingNormalTypeAndUncheckedOverrideRemainPending()
+    {
+        var row = Group().Single();
+        var baseline = row.Read(Base, 0);
+        var pack = row.Read(Base, 1);
+        var review = new Review();
+        review.Pick(Road, pack, baseline, 1);
+        var path = Road + "_n.dds";
+        review.Override(Road, Road + "_msn.dds", new("Exception", baseline.Source, baseline.Maps[path]));
+        Assert.Equal("Check normal type", review.Get(Road)!.SelectionWarning);
+        review.Override(Road, path, new("Exception", baseline.Source, new(0, "read-error")));
+        Assert.Equal("Unchecked override", review.Get(Road)!.SelectionWarning);
+    }
 }
