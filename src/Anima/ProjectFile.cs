@@ -26,7 +26,7 @@ internal record ProjectFile(ProjectData Data, string Digest)
         string folder = Inspector.Root(Path.GetDirectoryName(path)!);
         string name = Inspector.Normalize(Path.GetFileName(path));
         if (name.Length <= Extension.Length) throw new ArgumentException("Enter a project name.");
-        string[] reserved = ["Data", "Overwrite", "mods", "output", "generated", "artifacts", "profiles"];
+        string[] reserved = ["Data", "Overwrite", "mods", "output", "generated", "artifacts", "profiles", "textures", "meshes"];
         bool Under(string parent) => path.StartsWith(Path.TrimEndingDirectorySeparator(parent) + "\\",
             StringComparison.OrdinalIgnoreCase);
         if (folder.Split('\\').Intersect(reserved, StringComparer.OrdinalIgnoreCase).Any() || Under(data.Root) ||

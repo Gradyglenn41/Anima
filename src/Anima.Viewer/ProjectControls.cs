@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -28,11 +29,12 @@ public partial class MainWindow
             autosave.Stop();
             if (dirty && destination != null) await SaveTo(destination, true);
         };
-        Files.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
-        {
-            scrollOffset = e.VerticalOffset;
-            if (e.VerticalChange != 0 && e.ExtentHeightChange == 0) NavigationChanged();
-        }));
+        // Layout and ScrollIntoView also raise ScrollChanged. Track the offset
+        // there, but only user navigation may dirty a freshly restored project.
+        Files.AddHandler(ScrollViewer.ScrollChangedEvent,
+            new ScrollChangedEventHandler((_, e) => scrollOffset = e.VerticalOffset));
+        Files.PreviewMouseWheel += (_, _) => NavigationChanged();
+        Files.AddHandler(ScrollBar.ScrollEvent, new ScrollEventHandler((_, _) => NavigationChanged()));
         foreach (var box in new[] { Auto, HideSame, HideRejected, ShowDetails })
             box.Click += (_, _) => NavigationChanged();
         SizeSlider.ValueChanged += (_, _) => NavigationChanged();
@@ -40,7 +42,7 @@ public partial class MainWindow
         {
             if (closing) return;
             e.Cancel = true;
-            if (saving || restoring || choosing)
+            if (saving || restoring || choosing || indexing)
             {
                 Status.Text = "Wait for the current operation before closing";
                 return;
@@ -117,7 +119,7 @@ public partial class MainWindow
         autosave.Stop();
         var answer = MessageBox.Show(this, "Save changes before leaving this project?", "Anima",
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Yes) return await Save(false);
+        if (answer == MessageBoxResult.Yes && await Save(false)) return true;
         if (answer == MessageBoxResult.No) return true;
         if (destination != null) autosave.Start();
         return false;
@@ -170,9 +172,13 @@ public partial class MainWindow
             var baseline = root;
             bool isGame = game;
             int stamp = generation;
-            string? expected = same ? digest : File.Exists(path) ? ProjectFile.Read(path).Digest : null;
-            digest = await Task.Run(() => ProjectFile.Save(path,
-                ProjectData.Capture(name, baseline, isGame, providers, candidates, state, view, stamp, rows), expected));
+            var prior = digest;
+            digest = await Task.Run(() =>
+            {
+                string? expected = same ? prior : File.Exists(path) ? ProjectFile.Read(path).Digest : null;
+                var data = ProjectData.Capture(name, baseline, isGame, providers, candidates, state, view, stamp, rows);
+                return ProjectFile.Save(path, data, expected);
+            });
             destination = path;
             projectName = name;
             if (version == edits)
@@ -252,12 +258,14 @@ public partial class MainWindow
         }
         finally { IsEnabled = true; restoring = false; }
 
+        var beforePrompt = digest;
         if (!await LeaveProject())
         {
             if (!dirty) ProjectMessage("Open canceled");
             return;
         }
-        if (!backup && string.Equals(destination, path, StringComparison.OrdinalIgnoreCase) && file.Digest != digest)
+        if (!backup && beforePrompt != digest && string.Equals(destination, path, StringComparison.OrdinalIgnoreCase)
+            && file.Digest != digest)
         {
             ProjectMessage("File changed · open again to reload", true);
             return;
@@ -314,12 +322,13 @@ public partial class MainWindow
         Mode.Content = "Inspect  ·  Space";
         BindSources(view.Filter, view.Folder, view.Category);
         FilterPaths(view.Focus);
-        if (view.Inspect && Selected?.Key == view.Focus)
+        if (view.Inspect && Selected != null && Selected.Key == view.Focus)
         {
             requested = view.Map;
             SetInspect(true);
             requested = null;
         }
+        scrollOffset = view.Scroll;
         if (view.Scroll > 0)
         {
             Files.UpdateLayout();
@@ -344,6 +353,7 @@ public partial class MainWindow
         var work = items.Select(row => (Row: row, Pick: review.Get(row.Key)))
             .Where(x => x.Pick?.Group != null || x.Pick?.Exceptions.Count > 0).ToArray();
         foreach (var pair in work) pair.Row.Checking = true;
+        UpdateDecision();
         int count = 0;
         Verification.Text = "";
         try
@@ -367,7 +377,8 @@ public partial class MainWindow
             Verification.Text = $"Checked {count:N0}   ·   {work.Count(p => Stale(p.Row)):N0} changed or unavailable";
             if (Queue.SelectedIndex is 0 or 3 or 8) FilterPaths(Selected?.Key);
             else { UpdateCounts(); RefreshStats(Files.Items.Count); UpdateDecision(); }
-            foreach (var grid in realized.ToArray()) Populate(grid);
+            foreach (var grid in realized.Where(g => g.DataContext is TextureSet row && review.Get(row.Key) != null).ToArray())
+                Populate(grid);
         }
         catch (OperationCanceledException) { }
         catch (Exception) { Verification.Text = "Verification interrupted · refresh to retry"; }

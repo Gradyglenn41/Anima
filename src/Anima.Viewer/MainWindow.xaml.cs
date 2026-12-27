@@ -87,8 +87,8 @@ public partial class MainWindow : Window
     private async void ChooseBase(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Choose standalone asset root" };
-        if (!indexing && !saving && dialog.ShowDialog(this) == true && await LeaveProject() &&
-            SetRoot(dialog.FolderName, false))
+        if (!indexing && !saving && dialog.ShowDialog(this) == true &&
+            (dialog.FolderName == root && !game || await LeaveProject()) && SetRoot(dialog.FolderName, false))
         {
             await Index();
             MarkDirty();
@@ -195,6 +195,7 @@ public partial class MainWindow : Window
         {
             var indexed = await Task.Run(() =>
             {
+                Inspector.Root(root);
                 IReadOnlyList<Candidate> candidates = relocation is { } move ? move.Inputs : inputs;
                 var providers = additions != null ? sources.Concat(TextureSource.Index(additions, count)).ToList()
                     : count == 0 ? TextureSource.Index(inputs) : TextureSource.Refresh(candidates, sources);
@@ -217,9 +218,9 @@ public partial class MainWindow : Window
             if (additions == null)
             {
                 previous.Clear();
-                pin = 0;
                 thumbnails.Clear();
             }
+            bool interrupted = verification != null;
             verification?.Cancel();
             sources = indexed.providers;
             pin = Slot(pinned);
@@ -231,7 +232,7 @@ public partial class MainWindow : Window
                     row.Added = prior.Added;
                     if (additions == null)
                     {
-                        if (prior.Results.Count > 0) previous[row.Key] = prior.Results.Values.ToArray();
+                        if (prior.Results.Count > 0 && review.Get(row.Key)?.Group == null) previous[row.Key] = prior.Results.Values.ToArray();
                     }
                     else
                     {
@@ -248,7 +249,7 @@ public partial class MainWindow : Window
             FilterPaths(first, strict: requested != null);
             requested = null;
             if (count > 0 || additions != null) MarkDirty();
-            VerifyChoices();
+            if (additions == null || interrupted) VerifyChoices();
         }
         catch (Exception ex)
         {

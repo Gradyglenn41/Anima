@@ -100,7 +100,7 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
-    public void NewProviderMembershipPreservesPriorLock()
+    public void ChangedMembershipPreservesPriorLock()
     {
         File.WriteAllText(Path.Combine(home, "Single", "unused.dds"), "other");
         File.WriteAllText(Path.Combine(home, "A", Normal), "new member");
@@ -108,6 +108,37 @@ public sealed class ProjectTests : IDisposable
         Assert.False(Verified(open));
         Assert.True(open.Review.Get("road")!.Locked);
         Assert.Equal(0, open.Rows.Single(r => r.Key == "tree").Added);
+    }
+
+    [Fact]
+    public void NewCompetitorSurvivesAnotherSaveWithoutSubstituting()
+    {
+        // A previously indexed, empty provider has acquired one competing set.
+        var folder = Directory.CreateDirectory(Path.Combine(home, "New")).FullName;
+        var extra = new ProjectInput(Guid.NewGuid(), folder, "folder", null, null, []);
+        File.Copy(Path.Combine(home, "A", "road.dds"), Path.Combine(folder, "road.dds"));
+        var open = (project with { Sources = [.. project.Sources, extra] }).Open();
+        var data = ProjectData.Capture(project.Name, project.Root, false, open.Sources, open.Inputs,
+            open.Review.Snapshot, project.View, 2, open.Rows);
+        ProjectFile.Save(FileName, data, null);
+        var after = ProjectFile.Read(FileName).Data.Open();
+        var row = Assert.Single(after.Rows, r => r.Added > 0);
+        Assert.Equal("road", row.Key);
+        var pick = after.Review.Get(row.Key)!;
+        Assert.True(row.Added > pick.Generation);
+        Assert.True(pick.Locked);
+        Assert.Equal(project.Sources[0].Key, pick.Source!.Reference);
+        Assert.True(Verified(after));
+    }
+
+    [Fact]
+    public void RejectDuplicateSourcesInvalidMembersAndTraversal()
+    {
+        Assert.Throws<InvalidDataException>(() => (project with { Sources = [.. project.Sources, project.Sources[0]] }).Validate());
+        Assert.Throws<ArgumentException>(() => (project with { View = project.View with { Focus = @"..\escape" } }).Validate());
+        var proof = project.Choices["road"].Maps!;
+        proof["road.dds"] = proof["road.dds"] with { Member = "road.dds" };
+        Assert.Throws<InvalidDataException>(project.Validate);
     }
 
     [Fact]
