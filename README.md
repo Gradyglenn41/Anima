@@ -49,7 +49,9 @@ Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Ru
 4. **Build** creates a fresh folder beside the saved project. For `Roads.anima.json`, the removable mod is `Roads.anima.json.build\Anima Output`. Keep the adjacent `manifest.json` private. Hover over the success message for the folder location. Anima never installs or enables the mod.
 5. Clear a decision, save and rebuild to remove its files. Replace a disposable test copy as a unit to avoid retaining obsolete files. Disable that copy to restore underlying winners. If a previous build masks the baseline, disable it and verify the underlying files before relying on them.
 
-See the [Windows verification report](docs/PHASE_1D2.md) for safety checks, output ownership and the unresolved game archive boundary.
+**When Current matches your last build**, Anima keeps your existing decision if you try to choose that output as a baseline. To choose the underlying map, disable the test output in MO2, relaunch Anima under that profile and refresh. To remove an override, clear the decision and rebuild. You can keep the original base and deliberately choose a different normal. Save As starts a separate output identity.
+
+Export streams approved files, including companions above 128 MiB. Image previews retain their 128 MiB per-file limit. See the [Windows verification report](docs/PHASE_1D2.md) for safety checks, output ownership and the unresolved game archive boundary.
 
 ## Review shortcuts
 

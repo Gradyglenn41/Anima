@@ -14,8 +14,9 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side in WPF and choose replacements in memory. | [Complete · Windows checks](docs/PHASE_1C.md) |
 | [1C.4](https://github.com/Gradyglenn41/Anima/issues/21) | Review many texture sets at once with linked normals, folder navigation and review queues. | [Complete · results](docs/PHASE_1C4.md) |
 | [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Complete · Windows results](docs/PHASE_1D1.md) |
-| [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | [Implemented · Windows results](docs/PHASE_1D2.md) |
-| [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Convenience |
+| [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | [Complete · Windows results](docs/PHASE_1D2.md) |
+| [1D.3](https://github.com/Gradyglenn41/Anima/issues/27) | Trial large collections, measure review effort and verify rebuilds. | Next |
+| [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Reconsider after 1D.3 |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
 | [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
 | [2B](https://github.com/Gradyglenn41/Anima/issues/10) | Compare complete materials and seasonal or regional choices. | Later |
@@ -104,7 +105,7 @@ Group by normalized relative directory and stem using known suffixes as hints. K
 
 #### 1D.2 · Approve and build
 
-The [implementation and Windows results](docs/PHASE_1D2.md) cover the four checkpoints for [#6](https://github.com/Gradyglenn41/Anima/issues/6), v1 project loading and the #25 follow-up checks. Owner review is pending. Automatic game archive resolution remains open under [#4](https://github.com/Gradyglenn41/Anima/issues/4).
+The [implementation and Windows results](docs/PHASE_1D2.md) cover the four checkpoints for [#6](https://github.com/Gradyglenn41/Anima/issues/6), v1 project loading and the #25 follow-up checks. [PR #26](https://github.com/Gradyglenn41/Anima/pull/26) protects normal overrides, rechecks previous output after indexing and streams large files into staging. Automatic game archive resolution remains open under [#4](https://github.com/Gradyglenn41/Anima/issues/4).
 
 | Checkpoint | Deliverable and acceptance |
 | --- | --- |
@@ -122,6 +123,16 @@ The [implementation and Windows results](docs/PHASE_1D2.md) cover the four check
 | Reopen with the previous Anima output enabled | Recognize the existing selection using the project manifest. Do not discard it as a duplicate or use the old output as the only source. |
 
 **Acceptance trial.** Compare three packs on one road, save a choice and a separate unaffected set, then build. Reopen with output enabled, change one source under the same name and confirm the affected set is blocked. Clear it and rebuild. The stale file must disappear and the unrelated choice must survive. Include a failed copy and verify the prior build remains usable. Keep private evidence local or in an authorized private comparison folder. Packaging and public release are separate decisions.
+
+#### Phase 1D.3
+
+[Large collection trial · #27](https://github.com/Gradyglenn41/Anima/issues/27). How quickly can a reviewer assemble and maintain a preferred texture mix? Run the existing workflow before expanding it. Keep JSON, six-card approval pages and loose output for this trial.
+
+1. **Build a representative collection.** Use disposable copies of locally available landscape, road, architecture and seasonal packs. Aim for thousands of real paths if available. Record actual path and set counts, providers, resolution mix and overlap. Use Northern Roads for the road sample and exclude Blended Roads assets and plugin. Verify referenced paths and distinguish shared targets from candidate-only textures. If inputs are missing, report the gap and continue with other categories. Separate synthetic stress data.
+2. **Measure review effort.** Time initial indexing, first preview, navigation, filter changes, save, reopen and revalidation. Count pending pages, actions, skipped duplicates, protected decisions and deliberate exceptions. Try provider, category and folder preferences, selective approval, undo and a new competitor against locked choices. Distinguish automated timings from owner review time.
+3. **Exercise #26 in Windows.** Reopen with the old output enabled. Try Current on an exported normal and verify the provider survives. Keep a base with a custom normal through restart and rebuild. Refresh and add a pack, then verify the manifest still explains unchanged rows. Confirm actual edits still block affected sets. Test an approved companion over 128 MiB and an SSE BSA member when available.
+4. **Check the build independently.** Compare planned paths, original hashes and every staged output. Track elapsed time, peak working set, bytes and free space. Exercise a failed or canceled build. In isolated MO2 verify effective paths, clear one choice, rebuild and check unrelated decisions. Disable output and confirm the underlying winners return. Keep unknown game archive results unresolved under #4.
+5. **Decide what to improve.** Report measured friction and limitations in `docs/PHASE_1D3.md`. Recommend a focused fix, #7 if extraction was a material cost, or continuing with the existing viewer. Leave packing, database changes and renderer work deferred. No live installation or release.
 
 ### Archive reading and output
 
