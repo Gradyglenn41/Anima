@@ -15,7 +15,7 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1C.4](https://github.com/Gradyglenn41/Anima/issues/21) | Review many texture sets at once with linked normals, folder navigation and review queues. | [Complete · results](docs/PHASE_1C4.md) |
 | [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Complete · Windows results](docs/PHASE_1D1.md) |
 | [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | [Complete · Windows results](docs/PHASE_1D2.md) |
-| [1D.3](https://github.com/Gradyglenn41/Anima/issues/27) | Trial large collections, measure review effort and verify rebuilds. | Next |
+| [1D.3](https://github.com/Gradyglenn41/Anima/issues/27) | [Measure collection review and rebuilds](docs/PHASE_1D3.md). | Owner review |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Reconsider after 1D.3 |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
 | [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
@@ -126,7 +126,7 @@ The [implementation and Windows results](docs/PHASE_1D2.md) cover the four check
 
 #### Phase 1D.3
 
-[Large collection trial · #27](https://github.com/Gradyglenn41/Anima/issues/27). How quickly can a reviewer assemble and maintain a preferred texture mix? Run the existing workflow before expanding it. Keep JSON, six-card approval pages and loose output for this trial.
+[Large collection trial · #27](https://github.com/Gradyglenn41/Anima/issues/27). See the [Windows trial](docs/PHASE_1D3.md) for measurements and limitations. Decide how to handle repeated blocked cards before expanding import. Keep JSON, six-card approval pages and loose output for this trial.
 
 1. **Build a representative collection.** Use disposable copies of locally available landscape, road, architecture and seasonal packs. Aim for thousands of real paths if available. Record actual path and set counts, providers, resolution mix and overlap. Use Northern Roads for the road sample and exclude Blended Roads assets and plugin. Verify referenced paths and distinguish shared targets from candidate-only textures. If inputs are missing, report the gap and continue with other categories. Separate synthetic stress data.
 2. **Measure review effort.** Time initial indexing, first preview, navigation, filter changes, save, reopen and revalidation. Count pending pages, actions, skipped duplicates, protected decisions and deliberate exceptions. Try provider, category and folder preferences, selective approval, undo and a new competitor against locked choices. Distinguish automated timings from owner review time.
