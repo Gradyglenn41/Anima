@@ -610,11 +610,19 @@ public sealed class ProjectTests : IDisposable
         var plan = LooseBuild.Preview(FileName, digest, null, default);
         var source = plan.Project.Sources.Single(s => s.Provider.Reference == data.Sources[0].Key);
         Assert.Equal("read-error", source.Lookup("tree_n.dds", _ => { }).Status);
+        var preview = Viewer.Preview.Load("tree_n.dds", home, source, length);
+        Assert.Null(preview.Image);
+        Assert.Contains("128 MiB", preview.Detail);
+        Assert.NotNull(preview.Sample.Sha256);
+        Assert.Equal(source.Lookup("tree_n.dds").Sha256, preview.Sample.Sha256);
         var payload = LooseBuild.Publish(FileName, digest, null, plan);
         using var actual = File.OpenRead(Path.Combine(payload, "tree_n.dds"));
-        using var expected = File.OpenRead(path);
         Assert.Equal(length, actual.Length);
-        Assert.Equal(System.Security.Cryptography.SHA256.HashData(expected),
-            System.Security.Cryptography.SHA256.HashData(actual));
+        Assert.Equal(preview.Sample.Sha256, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(actual)));
+
+        File.WriteAllText(path, "replacement");
+        var changed = Viewer.Preview.Load("tree_n.dds", home, source, length);
+        Assert.NotNull(changed.Sample.Sha256);
+        Assert.NotEqual(preview.Sample.Sha256, changed.Sample.Sha256);
     }
 }

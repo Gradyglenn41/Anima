@@ -145,7 +145,7 @@ public partial class MainWindow
                         {
                             var loaded = await Task.Run(() =>
                             {
-                                var preview = Preview.Load(path, baseRoot, source);
+                                var preview = Preview.Load(path, baseRoot, source, data.Maps[path].Size);
                                 return (preview.Sample.Sha256, Image: preview.Image == null ? null : Shrink(preview.Image), preview.Detail);
                             }, token);
                             token.ThrowIfCancellationRequested();

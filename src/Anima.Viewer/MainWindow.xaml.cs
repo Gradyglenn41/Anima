@@ -577,7 +577,7 @@ public partial class MainWindow : Window
                 var result = row.Results.GetValueOrDefault(id) ?? await Task.Run(() => row.Read(baseRoot, id));
                 if (ticket != revision) return;
                 Accept(row, result);
-                var preview = await Task.Run(() => Preview.Load(path, baseRoot, source));
+                var preview = await Task.Run(() => Preview.Load(path, baseRoot, source, result.Maps.GetValueOrDefault(path)?.Size));
                 if (ticket != revision) return;
                 if (preview.Sample.Sha256 != result.Hash(path)) row.Changed = true;
                 visiblePreviews.Add(preview);
