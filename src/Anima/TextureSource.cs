@@ -15,6 +15,18 @@ internal sealed class TextureSource(Provider provider)
     }
 
     public Provider Provider { get; private set; } = provider;
+    internal void Identify(Guid reference)
+    {
+        Provider = Provider with { Reference = reference };
+    }
+
+    internal static TextureSource Offline(Provider provider, IEnumerable<string> names)
+    {
+        var source = new TextureSource(provider with { Error = "unavailable" });
+        foreach (string path in names) source.files.TryAdd(path, null);
+        return source;
+    }
+
     public IEnumerable<string> Paths => files.Keys;
     public bool Contains(string path) => files.ContainsKey(path);
 
@@ -86,22 +98,21 @@ internal sealed class TextureSource(Provider provider)
 
             result.Add(fresh.Count == 0 || fresh[0].Provider.Error != null
                 ? Unavailable(old, parent, null) : fresh[0]);
-            // A relocated folder has new child origins. Never transfer a pick
-            // to a different archive on the strength of its filename alone.
-            if (result[parent - 1].Provider.Origin != old.Provider.Origin)
-            {
-                result.AddRange(fresh.Skip(1));
-                continue;
-            }
+            var root = result[parent - 1];
+            root.Identify(old.Provider.Reference);
+            // Explicit folder relocation keeps child slots by their full relative
+            // archive path within this particular parent. Always recheck members.
             var archives = fresh.Skip(1).ToDictionary(s => s.Provider.Origin, StringComparer.Ordinal);
             foreach (var child in children[old.Provider.Id])
             {
                 int id = result.Count + 1;
-                if (!archives.Remove(child.Provider.Origin, out var indexed) || indexed.Provider.Error != null)
-                    result.Add(Unavailable(child, id, parent));
+                var location = Path.Combine(root.Provider.Origin,
+                    Path.GetRelativePath(old.Provider.Origin, child.Provider.Origin));
+                if (!archives.Remove(location, out var indexed) || indexed.Provider.Error != null)
+                    result.Add(Offline(child.Provider with { Id = id, Parent = parent, Origin = location }, child.Paths));
                 else
                 {
-                    indexed.Provider = indexed.Provider with { Id = id };
+                    indexed.Provider = indexed.Provider with { Id = id, Reference = child.Provider.Reference };
                     result.Add(indexed);
                 }
             }
