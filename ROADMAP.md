@@ -12,8 +12,8 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1B.1](https://github.com/Gradyglenn41/Anima/issues/4) | Compare extracted folders and individual DDS files with the active or standalone baseline. | [Verified on Windows](docs/PHASE_1B.md) |
 | [1B.2](https://github.com/Gradyglenn41/Anima/issues/4) | Read SSE BSAs selectively and verify which active archive supplies a path. | [Selective reads verified, active winners open](docs/PHASE_1B.md) |
 | [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side in WPF and choose replacements in memory. | [Complete · Windows checks](docs/PHASE_1C.md) |
-| [1C.4](https://github.com/Gradyglenn41/Anima/issues/21) | Review many texture sets at once with linked normals, folder navigation and review queues. | [In review · results](docs/PHASE_1C4.md) |
-| [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | After 1C.4 |
+| [1C.4](https://github.com/Gradyglenn41/Anima/issues/21) | Review many texture sets at once with linked normals, folder navigation and review queues. | [Complete · results](docs/PHASE_1C4.md) |
+| [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Next · project recovery](#phase-1d1) |
 | [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | First usable release |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Convenience |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
@@ -48,11 +48,11 @@ Mutagen reads selected members of direct or nested SSE BSAs. An explicit standal
 
 ### Phase 1C
 
-[PR #20](https://github.com/Gradyglenn41/Anima/pull/20) delivered the Windows x64 WPF viewer for [#5](https://github.com/Gradyglenn41/Anima/issues/5). It compares a pinned loose baseline with folders, mapped DDS files and SSE BSA members. It supports linked zoom and pan, per-map decisions, locks, exclusions and pending defaults in memory. The [Windows report](docs/PHASE_1C.md) records 55 tests and 17 independent hash matches. Previews show RGB only. Physical shell gestures and large-library performance still need coverage.
+[PR #20](https://github.com/Gradyglenn41/Anima/pull/20) delivered the Windows x64 WPF viewer for [#5](https://github.com/Gradyglenn41/Anima/issues/5). It compares a pinned loose baseline with folders, mapped DDS files and SSE BSA members. It supports linked zoom and pan, per-map decisions, locks, exclusions and pending defaults in memory. The [Windows report](docs/PHASE_1C.md) records 55 tests and 17 independent hash matches. Previews show RGB only. See 1C.4 for the larger synthetic trial. Physical Explorer dragging remains unverified.
 
 ### Phase 1C.4
 
-[Issue #21](https://github.com/Gradyglenn41/Anima/issues/21) focuses on deciding between packs without opening thousands of files individually. Start with one folder of roads, then expand to a full pack.
+[PR #23](https://github.com/Gradyglenn41/Anima/pull/23) delivered [#21](https://github.com/Gradyglenn41/Anima/issues/21). Overview groups texture conflicts across providers. Inspect supports deliberate map exceptions. The final corrections preserve unavailable inputs on refresh, verify individual overrides against fresh reads and count resolved sets using the combined selection.
 
 #### One row per texture set
 
@@ -76,15 +76,29 @@ Group by normalized relative directory and stem using known suffixes as hints. K
 - **Navigation** follows the texture directories with per-folder progress and a fallback for unclassified paths. Offer keyboard choices for the labeled columns, previous/next, defer, undo/redo and optional auto-advance. Leave typing in search alone.
 - **Queues** start with Needs review. Filter for newly added alternatives, multiple distinct options, changed sources, incomplete sets, deferred, selected, identical or unresolved items. Count sets once per view. Keep pending proposals and stale decisions out of completed counts. When a new pack arrives, surface affected sets without erasing prior choices. Cross-session tracking starts in 1D.1.
 
-**Performance and verification.** Reuse existing indexes. Scan only the requested folder, search and provider scope. Keep unscanned results distinct from identical ones. Virtualize rows and decode visible thumbnails on demand with bounded memory. Cancel stale work. Run a Windows trial with at least 10,000 synthetic indexed paths and record first usable view, scoped scan time, rapid scrolling, cancellation and memory after repeated visits. Separately test real DDS files, a BSA, a virtual-only MO2 baseline and physical drag-and-drop where available. Check that navigation never shows another row's image or changes input files. Record limitations. Defer AI classification, databases and persistent thumbnail caches unless measurements justify them.
+**Performance.** The [Windows trial](docs/PHASE_1C4.md) grouped 10,000 synthetic 64 × 64 DDS paths into 5,000 sets. The first two images appeared in 1.00 s on the final run. This establishes navigation on small inputs. Measure real 2K and 4K files before revisiting caching or storage.
 
 ### Save, build and undo
 
-#### 1D.1 · Save and revalidate
+#### Phase 1D.1
 
-Use a versioned local JSON project separate from output. Persist set membership, explicit exceptions, locks, exclusions, deferrals and the review position. Allow bookmarks and notes when useful. Store each reviewed map's relative path, selected provider, version if available and content hash alongside decisions and scope. Include the archive and member for packed inputs. Session IDs expire when Anima closes. Two providers may share a hash. A provider may update bytes without changing the path. Recheck affected inputs when a pack changes. Preserve choices across unrelated updates. Only add a database, broad indexing or thumbnail caches if measurements warrant them.
+**Resume a private project.** Start with [issue #6](https://github.com/Gradyglenn41/Anima/issues/6). The user should be able to save a collection, close the viewer, add another pack later and see only the decisions worth revisiting.
 
-Compare the current baseline, previous selection and new alternatives separately. Restore the review queue after reopening. Recheck changed sources, including normal-only changes. Adding a provider should surface new options without invalidating unrelated decisions.
+1. **Save and reopen.** Use versioned local JSON. Record stable project-specific provider identifiers, source type and location, mapped paths, parent archive relationships, exact BSA members and baseline context. Keep content hashes separate from identity. Save set membership, chosen maps, per-map exceptions, locks, exclusions, pending defaults and their scope, and deferred decisions. Keep thumbnails and asset bytes out of the project.
+2. **Protect progress.** Offer Save, Save As and Open. Autosave after the first explicit save or opening a valid project. Coalesce edits, validate a temporary file in the same directory, atomically replace the destination and retain one previous good copy. Report failures and offer recovery without silently replacing the current session or the last valid copy. Reject unsupported versions and invalid paths safely.
+3. **Restore context.** Return to the prior category, folder, provider order and pin, queue, filters, selected set and scroll position where available. Retain notes and bookmarks if supported. Keep the existing Overview and Inspect workflow. Undo history can remain session-only.
+4. **Verify decisions.** Recheck reviewed membership, exact source, member and hashes before marking selections complete. Allow progressive validation for large collections and keep unchecked choices pending. Recompute completion after applying explicit exceptions. Never auto-approve a substitution. Keep verified unrelated decisions intact.
+
+| Reopen scenario | Expected result |
+| --- | --- |
+| Same providers in a different order, including duplicate bytes | Restore the chosen provider and all map exceptions by stable reference. |
+| Same filename, different normal or archive member | Flag affected selections even when the base image matches. Preserve the prior evidence. |
+| Source moved, temporarily inaccessible or removed | Keep a visible unavailable reference and previous decisions. Offer retry or explicit relocation. Verify the new location before trusting it. |
+| New pack challenges a locked choice | Keep the lock and selection. Show new alternatives separately from changed inputs. |
+| Baseline changed or cannot be verified through MO2 | Distinguish the current result from saved evidence. Leave unresolved paths visible. |
+| Interrupted save, corrupt project or newer schema | Preserve the open session and good copy. Test recovery and report failures clearly. |
+
+**Windows acceptance.** Test save, restart, recovery and adding a pack using disposable data. Include a representative mix of real 2K and 4K textures, loose and archived inputs. Report project size, opening time, time to a usable view, revalidation time and memory. Keep private evidence local. Recheck physical Explorer drop when practical. Defer SQLite and persistent caching unless measurements justify them.
 
 #### 1D.2 · Approve and build
 

@@ -5,6 +5,8 @@
 *.local.json
 *.anima
 *.anima.json
+*.anima.json.bak
+*.anima.json.tmp
 *.sqlite*
 *.db
 *.log

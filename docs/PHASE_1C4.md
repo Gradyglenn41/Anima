@@ -8,10 +8,20 @@ Overview groups normalized relative paths by directory and stem. The base image 
 
 **Select** and **Keep** recheck the provider and the visible loose baseline. A set decision records the checked membership, provider origin and kind, normalized path, exact packed member where applicable, and SHA-256 for each included map. Readable unambiguous companions follow the chosen provider in one undo step. Matching colors with different normals remain visible. A direct or nested SSE BSA has its own identity even when its sibling folder contains the same path.
 
-- A missing normal, a standalone normal, an unreadable member or a mapped single file leaves the choice pending. A single mapping establishes nothing about sibling files. Competing normal variants require inspection. Neither ambiguous variant is silently included.
+- A missing normal, a standalone normal, an unreadable member or a mapped single file initially leaves the choice pending. A single mapping establishes nothing about sibling files. Competing normal variants require inspection. Neither ambiguous variant is silently included.
 - Hover over a warning to see membership and known baseline gaps. No fallback is automatically selected. Inspect → Maps exposes individual images and **Use map**. Explicit exceptions remain visible when changing providers and supersede the corresponding group choice. Removing an exception restores the group rule. An explicit normal overrides either normal variant.
 - Lock protects the set. Exclusion applies to that set and provider. Defer preserves exceptions. Clear removes the unlocked decision and its exceptions. Undo and redo keep whole decisions together. Session history uses structurally shared immutable dictionaries. Defaults preview eligible sets in a folder, category or provider. They stay pending, skip protected decisions and grant no file approval.
 - Inspect reuses the linked viewer and its existing [RGB preview limits](PHASE_1C.md#decoder-and-supported-scope). The optional Maps controls stay inside that view. Changing maps or toggling views keeps the Overview list, provider page, search, category, folder, queue, checked results and scroll context.
+
+## Review corrections
+
+[The follow-up commit](https://github.com/Gradyglenn41/Anima/commit/6aa39f22f377ac99acf4270c1866a2c767913dec) in #23 addressed three cases after the original Windows trial.
+
+- **Refresh.** The viewer reindexes inputs independently. If an input disappears, its last known names remain visible without reusing file handles or bytes. Restore it and refresh again, or select a failed top-level provider to locate its replacement. A different origin requires review. Nested archives are retried with their parent.
+- **Use map.** The viewer rereads the baseline and selected provider before committing. It checks the source, member and exact displayed digest. A changed read or superseded request cannot commit the old preview.
+- **Combined decision.** Provider cards and the Incomplete sets inventory describe the supplied packs. Completion uses the selected combination. A verified, deliberate normal can fill a missing slot. Removing the override reopens the gap. Unchecked or conflicting combinations still need attention.
+
+[Windows CI](https://github.com/Gradyglenn41/Anima/actions/runs/52032214204) passed 67 tests, including five new regression cases covering unavailable providers, retry and relocation, fresh map reads, effective completion, undo and conflicting types. Both viewer configurations published. The measurements and hands-on findings below predate this patch. Include a short UI check of the corrections in [1D.1](../ROADMAP.md#phase-1d1).
 
 ## Scope and progress
 
