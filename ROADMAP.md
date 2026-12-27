@@ -13,7 +13,7 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1B.2](https://github.com/Gradyglenn41/Anima/issues/4) | Read SSE BSAs selectively and verify which active archive supplies a path. | [Selective reads verified, active winners open](docs/PHASE_1B.md) |
 | [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side in WPF and choose replacements in memory. | [Complete · Windows checks](docs/PHASE_1C.md) |
 | [1C.4](https://github.com/Gradyglenn41/Anima/issues/21) | Review many texture sets at once with linked normals, folder navigation and review queues. | [Complete · results](docs/PHASE_1C4.md) |
-| [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Next · project recovery](#phase-1d1) |
+| [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Implemented · Windows results](docs/PHASE_1D1.md) |
 | [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | First usable release |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Convenience |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
@@ -82,7 +82,7 @@ Group by normalized relative directory and stem using known suffixes as hints. K
 
 #### Phase 1D.1
 
-**Resume a private project.** Start with [issue #6](https://github.com/Gradyglenn41/Anima/issues/6). The user should be able to save a collection, close the viewer, add another pack later and see only the decisions worth revisiting.
+**Resume a private project.** See the [format and Windows trial](docs/PHASE_1D1.md) and [issue #6](https://github.com/Gradyglenn41/Anima/issues/6). The user should be able to save a collection, close the viewer, add another pack later and see only the decisions worth revisiting.
 
 1. **Save and reopen.** Use versioned local JSON. Record stable project-specific provider identifiers, source type and location, mapped paths, parent archive relationships, exact BSA members and baseline context. Keep content hashes separate from identity. Save set membership, chosen maps, per-map exceptions, locks, exclusions, pending defaults and their scope, and deferred decisions. Keep thumbnails and asset bytes out of the project.
 2. **Protect progress.** Offer Save, Save As and Open. Autosave after the first explicit save or opening a valid project. Coalesce edits, validate a temporary file in the same directory, atomically replace the destination and retain one previous good copy. Report failures and offer recovery without silently replacing the current session or the last valid copy. Reject unsupported versions and invalid paths safely.
