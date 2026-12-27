@@ -128,6 +128,30 @@ internal sealed class TextureSet(string key)
         Results.Values.Any(current => current.Source.Id != other.Source.Id && current.Hash(Base) == color &&
             current.NormalHash is string existing && existing != normal);
 
+    public ExportLine[] PreviousOutput { get; set; } = [];
+
+    public bool MatchesOutput(string path, Bundle live) => MasksCurrent(live, path);
+
+    // Current is a view of the winning bytes. It cannot replace the provider
+    // of a map that would disappear when the project output is removed.
+    public bool MasksCurrent(Bundle live, string? path) =>
+        PreviousOutput.Any(line => (path == null || line.Path == path) && line.Hash == live.Hash(line.Path));
+
+    // Only explain a visible change when both the owned output hash and its
+    // recorded pre-build baseline agree. Keep the live preview independent.
+    public Bundle ComparisonBaseline(Decision choice, Bundle live)
+    {
+        if (PreviousOutput.Length == 0 || choice.Baseline == null) return live;
+        var maps = new Dictionary<string, Sample>(live.Maps);
+        foreach (var line in PreviousOutput)
+        {
+            if (line.Hash != live.Hash(line.Path) || choice.Baseline.Hash(line.Path) != line.BaselineHash) continue;
+            if (choice.Baseline.Maps.TryGetValue(line.Path, out var old)) maps[line.Path] = old;
+            else maps.Remove(line.Path);
+        }
+        return new Bundle(live.Source, maps);
+    }
+
     public bool Stale(Decision? choice)
     {
         if (choice == null) return false;
@@ -137,7 +161,8 @@ internal sealed class TextureSet(string key)
         bool Different(Bundle previous)
         {
             int? id = Find(previous.Source);
-            return id == null || Results.TryGetValue(id.Value, out var now) && !previous.SameRead(now);
+            return id == null || Results.TryGetValue(id.Value, out var now) && !previous.SameRead(
+                id == 0 ? ComparisonBaseline(choice, now) : now);
         }
         return choice.Group != null && Different(choice.Group) ||
             choice.Baseline != null && Different(choice.Baseline) ||
@@ -145,8 +170,12 @@ internal sealed class TextureSet(string key)
             {
                 var pick = pair.Value;
                 int? id = Find(pick.Source!);
-                return id == null || choice.Baseline == null && Results.TryGetValue(0, out var baseline) && baseline.Hash(pair.Key) != pick.BaselineHash ||
-                    Results.TryGetValue(id.Value, out var now) && (!now.Maps.TryGetValue(pair.Key, out var sample) || !Review.Matches(pick, now.Source, sample));
+                if (id == null) return true;
+                if (choice.Baseline == null && Results.TryGetValue(0, out var baseline) &&
+                    baseline.Hash(pair.Key) != pick.BaselineHash) return true;
+                if (!Results.TryGetValue(id.Value, out var now)) return false;
+                if (id == 0) now = ComparisonBaseline(choice, now);
+                return !now.Maps.TryGetValue(pair.Key, out var sample) || !Review.Matches(pick, now.Source, sample);
             });
     }
 }

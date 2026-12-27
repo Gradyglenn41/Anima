@@ -136,12 +136,40 @@ internal sealed class Review
     public bool Eligible(string key, Provider source) =>
         !Excluded(key, source) && (Get(key) is null or { Pending: true, Locked: false, Exceptions.Count: 0 });
 
+    // More specific proposals survive later broad defaults. Equal scopes
+    // can be revised until the user explicitly approves the page.
+    private static int Rank(string? scope) => scope switch
+    {
+        string s when s.StartsWith("Folder", StringComparison.Ordinal) => 2,
+        string s when s.StartsWith("Category", StringComparison.Ordinal) => 1,
+        _ => 0
+    };
+
+    public bool CanPropose(string key, Provider source, string scope) =>
+        Eligible(key, source) && Rank(scope) >= Rank(Get(key)?.Scope);
+
+    public bool Approve(IReadOnlyList<Proposal> page, int generation)
+    {
+        if (page.Count == 0 || page.Select(p => p.Key).Distinct().Count() != page.Count) return false;
+        var next = state.Decisions;
+        foreach (var p in page)
+        {
+            if (p.Blocker != null || p.Pick == null || !ReferenceEquals(Get(p.Key), p.Pending) ||
+                !p.Pending.Pending || !Eligible(p.Key, p.Pick.Source) ||
+                p.Pending.Source?.Identity != p.Pick.Source.Identity) return false;
+            next = next.SetItem(p.Key, new Decision("Selected", p.Pick.Source, Group: p.Pick,
+                Baseline: p.Current) { Generation = generation, Scope = p.Pending.Scope });
+        }
+        Save(page[0].Key, state with { Decisions = next });
+        return true;
+    }
+
     public void Apply(IEnumerable<string> keys, Provider source, string scope = "Provider")
     {
         var result = state.Decisions;
         string? first = null;
         foreach (string key in keys)
-            if (Eligible(key, source))
+            if (CanPropose(key, source, scope))
             {
                 first ??= key;
                 result = result.SetItem(key, new Decision("Default", source, Pending: true) { Scope = scope });

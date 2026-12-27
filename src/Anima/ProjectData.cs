@@ -29,6 +29,8 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
     Dictionary<string, int> Alternatives)
 {
     public const int Current = 1;
+    // Absent in early version 1 files. Assign at the next explicit save.
+    public Guid ProjectId { get; init; }
 
     public bool DifferentGame(string? dataRoot) => Game && dataRoot != null &&
         !string.Equals(Path.TrimEndingDirectorySeparator(dataRoot), Path.TrimEndingDirectorySeparator(Root),

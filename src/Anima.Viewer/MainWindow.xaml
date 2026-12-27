@@ -2,6 +2,38 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Anima  ·  Texture review"
  Width="1480" Height="930" MinWidth="990" MinHeight="630" WindowStartupLocation="CenterScreen"
  FontFamily="Segoe UI" FontSize="13" Background="#10151D" Foreground="#EDF2FA" PreviewKeyDown="Shortcut" AllowDrop="True" Drop="DropFiles">
+ <Window.Resources>
+  <DataTemplate x:Key="ExportRow">
+   <Border Margin="0,1" Background="#192330" CornerRadius="6" Padding="14,6">
+    <Grid>
+     <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="4*"/>
+      <ColumnDefinition Width="2*"/>
+      <ColumnDefinition Width="2*"/>
+     </Grid.ColumnDefinitions>
+     <StackPanel Margin="0,0,14,0" ToolTip="{Binding Hash}">
+      <TextBlock Text="{Binding Path}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#EDF2FA"/>
+      <TextBlock Text="{Binding Member}" Foreground="#C6BEFF" TextWrapping="Wrap"/>
+      <TextBlock Text="{Binding Dependency}" Foreground="#AABCD1" FontSize="12"/>
+     </StackPanel>
+     <StackPanel Grid.Column="1" Margin="8,0">
+      <TextBlock Text="{Binding Provider}" TextWrapping="Wrap" Foreground="#EDF2FA"/>
+      <TextBlock Text="{Binding Role}" Foreground="#AABCD1"/>
+     </StackPanel>
+     <TextBlock Name="Result" Grid.Column="2" Text="{Binding Result}" TextWrapping="Wrap"
+       VerticalAlignment="Center" Foreground="#FFC184"/>
+    </Grid>
+   </Border>
+   <DataTemplate.Triggers>
+    <DataTrigger Binding="{Binding Blocker}" Value="{x:Null}">
+     <Setter TargetName="Result" Property="Foreground" Value="#AABCD1"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding Copies}" Value="True">
+     <Setter TargetName="Result" Property="Foreground" Value="#75E3C2"/>
+    </DataTrigger>
+   </DataTemplate.Triggers>
+  </DataTemplate>
+ </Window.Resources>
  <DockPanel Background="#10151D">
   <Border DockPanel.Dock="Top" Background="#171F2B" Padding="20,14" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,0,1">
    <DockPanel>
@@ -48,6 +80,8 @@
      <TextBlock Text="Folder" Margin="2,12,0,5" Foreground="{StaticResource Muted}"/>
      <ComboBox Name="Folder" SelectionChanged="ScopeChanged" MaxDropDownHeight="340"/>
      <Button Name="Scan" Margin="0,8,0,0" Content="Scan scope" Click="ScanScope" ToolTip="Compare all maps in this category, folder, search and provider scope"/>
+     <Button Content="Review batch…" Margin="0,6,0,0" Click="ReviewBatch" ToolTip="Pending defaults in the current scan scope"/>
+     <Button Content="Export preview…" Click="PreviewExport" Margin="0,6,0,0" Style="{StaticResource Primary}"/>
      <TextBlock Name="ScanInfo" Margin="2,4,0,2" Foreground="{StaticResource Muted}" FontSize="12"/>
      <Separator Margin="0,4,0,6"/>
      <DockPanel Margin="2,2,2,7">

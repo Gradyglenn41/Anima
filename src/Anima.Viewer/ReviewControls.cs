@@ -47,6 +47,8 @@ public partial class MainWindow
     {
         var d = review.Get(row.Key);
         List<string> parts = [];
+        if (row.Results.TryGetValue(0, out var live) && row.MasksCurrent(live, null))
+            parts.Add("Previous output matches");
         if (row.Checking) parts.Add("Verifying…");
         if (otherGame || game && row.Results.TryGetValue(0, out var baseline) && baseline.Hash(row.Base) == null)
             parts.Add("Baseline unresolved");
@@ -109,6 +111,11 @@ public partial class MainWindow
                 return;
             }
             var (current, pick) = checkedPair.Value;
+            if (id == 0 && row.MasksCurrent(current, path))
+            {
+                Status.Text = "Choice unchanged · disable previous output and refresh before choosing Current";
+                return;
+            }
             if (path != null)
             {
                 review.Override(row.Key, path, new("Exception", pick.Source, pick.Maps[path],
@@ -303,6 +310,7 @@ public partial class MainWindow
             review.Apply(eligible, source.Provider, (string)scope.SelectedItem);
             window.Close();
             FilterPaths(path);
+            Status.Text = "Pending only · choose Review batch to inspect and approve";
         });
         apply.Margin = new(0, 12, 0, 0);
         void RefreshList()
@@ -313,8 +321,8 @@ public partial class MainWindow
                 1 => r.Category == category,
                 _ => true
             })).Select(r => r.Key).ToArray();
-            eligible = all.Where(p => review.Eligible(p, source.Provider)).Order(StringComparer.Ordinal).ToArray();
-            summary.Text = $"{eligible.Length:N0} pending   ·   {all.Length - eligible.Length:N0} protected   ·   Each set still needs review";
+            eligible = all.Where(p => review.CanPropose(p, source.Provider, (string)scope.SelectedItem)).Order(StringComparer.Ordinal).ToArray();
+            summary.Text = $"{eligible.Length:N0} pending   ·   {all.Length - eligible.Length:N0} protected   ·   Review batch to approve";
             apply.IsEnabled = eligible.Length > 0;
             paths.ItemsSource = eligible;
         }

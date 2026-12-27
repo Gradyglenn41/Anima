@@ -2,7 +2,7 @@
 
 Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. Its read-only commands inspect a loose file or compare alternatives through Mod Organizer 2 (MO2) or against a standalone asset tree.
 
-The [Phase 1C.4 viewer](docs/PHASE_1C4.md) groups each base texture with matching maps from the same provider. Use Overview to compare several sets at once, then open [Inspect](docs/PHASE_1C.md) for linked detail views. The [Phase 1D.1 viewer](docs/PHASE_1D1.md) saves decisions locally and verifies them when you reopen a project. Export remains planned for 1D.2.
+The [Phase 1C.4 viewer](docs/PHASE_1C4.md) groups each base texture with matching maps from the same provider. Use Overview to compare several sets at once, then open [Inspect](docs/PHASE_1C.md) for linked detail views. The [Phase 1D.1 viewer](docs/PHASE_1D1.md) saves decisions locally and verifies them when you reopen a project. [Phase 1D.2](docs/PHASE_1D2.md) adds approval pages and verified loose output.
 
 ## Build and test
 
@@ -40,6 +40,18 @@ Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Ru
 2. Use **Open** (Ctrl+O) or run `.\artifacts\viewer\Anima.Viewer.exe --project ".\Projects\Roads.anima.json"`. For virtual Data, launch with the intended MO2 profile and `--game-root`, then use Open. If the saved game location differs, cancel or explicitly open it for review. A mismatch with the launch root stays unresolved until you relaunch against the intended installation. Missing inputs retain their choices. Use **Refresh** or locate them under **Provider**.
 3. The asterisk marks unsaved work. After a save or successful open, Anima autosaves settled edits. **Save As** (Ctrl+Shift+S) switches to another file. **Recover** opens a previous `.anima.json.bak` as an unsaved copy. Give it a fresh name. Undo and redo stay in the current session.
 4. Check **Changed sources** for stale decisions and **New alternatives** for competing packs, including locked choices. Verification runs in the background. Hash-based queues may need **Scan scope**. See the [project format, limits and Windows results](docs/PHASE_1D1.md).
+
+## Approve and build
+
+1. **Select set** explicitly approves a linked set. For a batch, open **Inspect → Defaults** on a provider. Apply a whole-provider preference, then category and folder refinements. These remain pending. A more specific proposal survives a broader one.
+2. Narrow the scan scope using the sidebar. **Review batch** shows the current image, proposed base and normal for up to six eligible sets per page. Check the counts and warnings. **Approve … shown** accepts the ready cards on that page. Ctrl+Z undoes that batch. Save to retain approvals across restarts.
+3. **Export preview** saves the project if needed and verifies all project decisions, including those outside the current filter. Check every **Copy** row, fallback, omitted duplicate and blocked set. **Build … only** replaces the output with the verified subset. It omits blocked sets, including their previously generated files.
+4. **Build** creates a fresh folder beside the saved project. For `Roads.anima.json`, the removable mod is `Roads.anima.json.build\Anima Output`. Keep the adjacent `manifest.json` private. Hover over the success message for the folder location. Anima never installs or enables the mod.
+5. Clear a decision, save and rebuild to remove its files. Replace a disposable test copy as a unit to avoid retaining obsolete files. Disable that copy to restore underlying winners. If a previous build masks the baseline, disable it and verify the underlying files before relying on them.
+
+**When Current matches your last build**, Anima keeps your existing decision if you try to choose that output as a baseline. To choose the underlying map, disable the test output in MO2, relaunch Anima under that profile and refresh. To remove an override, clear the decision and rebuild. You can keep the original base and deliberately choose a different normal. Save As starts a separate output identity.
+
+Export streams approved files, including companions above 128 MiB. Image previews retain their 128 MiB per-file limit. See the [Windows verification report](docs/PHASE_1D2.md) for safety checks, output ownership and the unresolved game archive boundary.
 
 ## Review shortcuts
 
@@ -110,7 +122,7 @@ See [Windows comparison results, sample JSON and distribution considerations](do
 
 **Compatibility option.** The default host failed before startup on the [tested MO2 2.5.2 setup](docs/PHASE_1A.md). For this case run <code>dotnet publish src/Anima -c MO2 -o artifacts/mo2</code> and point MO2 at that executable. This build opts out of hardware shadow-stack protection for Anima's host only. Prefer Release when it works. No system-wide security change is needed.
 
-## Planned comparison workflow
+## Comparison workflow
 
 1. Launch Anima from Mod Organizer 2 (MO2) like any other executable. When working outside MO2, choose a base folder.
 2. Drop in mod folders or Skyrim SE archives. Compare a texture with the current winner without changing the active profile.

@@ -1,6 +1,6 @@
 # Working on Anima
 
-Next is **1D.2 · Approve and build** in [issue #6](https://github.com/Gradyglenn41/Anima/issues/6). Read the [four checkpoints](ROADMAP.md#1d2--approve-and-build), [persistence results and corrections](docs/PHASE_1D1.md), [comparison rules](docs/PHASE_1B.md) and [viewer workflow](README.md#save-and-resume). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
+Next is **1D.3 · Large collection trial** in [issue #27](https://github.com/Gradyglenn41/Anima/issues/27). Read the [trial plan](ROADMAP.md#phase-1d3), [build report and corrections](docs/PHASE_1D2.md), [persistence report](docs/PHASE_1D1.md) and [viewer workflow](README.md#approve-and-build). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
 
 ## Working agreement
 
@@ -18,10 +18,16 @@ Next is **1D.2 · Approve and build** in [issue #6](https://github.com/Gradyglen
 
 When a private assignment authorizes visual delivery, use only its verified owner-only phase folder for reviewed comparison PNGs. Keep raw evidence local and keep private links and folder IDs out of GitHub. The command-line checks need no screenshots.
 
-## Phase 1D.2
+## Phase 1D.3
 
-Use one focused branch and draft PR with four working checkpoints. Reference #6 and leave it open for owner review.
+- Measure a real review from first import to a verified rebuild. Use available disposable landscape, road, architecture and seasonal packs. For the Northern Roads trial exclude Blended Roads assets and plugin. Verify actual texture references and matching relative paths before counting conflicts.
+- Exercise the four #26 corrections in the Windows viewer. Include both custom normals on kept bases and attempted Current selections while output is enabled. Refresh and add a pack. Test a large approved companion and selective archive reads. Separate synthetic checks from real observations.
+- Record how much work the six-card workflow takes. Measure navigation, review effort, peak memory, storage, build throughput and rollback. Keep approvals limited to displayed ready cards. Keep matching provider evidence private.
+- Submit one draft PR for #27 with a sanitized `docs/PHASE_1D3.md` report. Make small fixes for reproduced defects with focused tests. Recommend the next step from the results. Leave #27 open for owner review. Defer #7, #8, rendering changes, SQLite and persistent caching.
 
+## Approval and output invariants
+
+- Confirm output ownership, paths and hashes on reopen and reindex. If Current matches prior output, preserve the provider and ask for the output to be disabled before accepting that baseline. Validate kept bases and map exceptions separately. Stream approved bytes into staging with a bounded buffer and verify the staged hashes. Keep the 128 MiB limit on preview capture only.
 - **A · Approve.** Preview the scoped contact sheet and counts before accepting a batch. Apply provider, category and folder preferences in that order. Protect explicit picks, map exceptions, locks, exclusions and deferrals. Approval applies only to the displayed decisions and evidence. A pending default grants no permission to copy.
 - **B · Plan.** Show the effective maps, sources, dependencies, fallbacks and blockers. Keep normals attached unless explicitly overridden. Distinguish required and optional companions. Recheck membership, baseline, provider, exact archive member and SHA-256 against fresh reads before copying. Block ambiguous, unverifiable or changed inputs per set. Keep unrelated decisions intact.
 - **C · Build.** Stage a clean loose mod outside game, source and deployment trees. Validate paths and output hashes. Keep a private manifest outside the payload. Use original providers even when prior output wins. Omit cleared files and redundant baseline copies. Preserve the last good build on failure. Never clean an arbitrary directory or modify installed mods.
