@@ -190,6 +190,7 @@ internal record Bundle(Provider Source, Dictionary<string, Sample> Maps)
     public string? PreviewPath => Base ?? Maps.Keys.FirstOrDefault();
     public string? Warning => Maps.Count == 0 ? "Unresolved" :
         Maps.Values.Any(s => s.Status == "ambiguous") || Normals.Count() > 1 ? "Ambiguous" :
+        Maps.Values.Any(s => s.Size == 0) ? "Empty DDS" :
         Maps.Values.Any(s => s.Sha256 == null) ? "Unreadable" :
         Source.Kind == "dds" ? "Unchecked siblings" :
         Base == null ? (Normals.Any() ? "Normal only" : "No base") :
@@ -198,7 +199,7 @@ internal record Bundle(Provider Source, Dictionary<string, Sample> Maps)
     public bool SameRead(Bundle other) => Source.Identity == other.Source.Identity && Source.Kind == other.Source.Kind &&
         Maps.Count == other.Maps.Count && Maps.All(pair =>
             other.Maps.TryGetValue(pair.Key, out var sample) && sample.Member == pair.Value.Member &&
-            sample.Sha256 == pair.Value.Sha256 && sample.Status == pair.Value.Status);
+            sample.Size == pair.Value.Size && sample.Sha256 == pair.Value.Sha256 && sample.Status == pair.Value.Status);
 
     public bool Duplicate(Bundle other) => Warning == null && other.Warning == null &&
         Maps.Count == other.Maps.Count && Maps.All(pair => pair.Value.Sha256 == other.Hash(pair.Key));

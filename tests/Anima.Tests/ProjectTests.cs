@@ -383,6 +383,56 @@ public sealed class ProjectTests : IDisposable
     }
 
 
+    [Theory]
+    [InlineData("tree.dds")]
+    [InlineData("tree_n.dds")]
+    [InlineData("tree_g.dds")]
+    public void EmptyMapBlocksBatchAndSavedSetUntilExplicitRepair(string path)
+    {
+        File.WriteAllText(Path.Combine(home, "A", path), "");
+        File.WriteAllText(Path.Combine(home, "B", path), "replacement");
+        var open = project.Open();
+        var tree = open.Rows.Single(r => r.Key == "tree");
+        var preview = Viewer.Preview.Load(path, project.Root, open.Sources[0]);
+        Assert.Null(preview.Image);
+        Assert.Equal("Empty DDS", preview.Detail);
+        Assert.NotNull(preview.Sample.Sha256);
+
+        var batch = new Review();
+        batch.Apply(["tree"], open.Sources[0].Provider);
+        var proposal = Proposal.Read(tree, batch.Get("tree")!, project.Root, false, false);
+        Assert.Equal("Empty DDS", proposal.Blocker);
+        Assert.False(batch.Approve([proposal], 2));
+        Assert.True(batch.Get("tree")!.Pending);
+
+        // A v1 project can already contain the true hash of a zero-byte input.
+        open.Review.Pick("tree", tree.Read(project.Root, 1), tree.Read(project.Root, 0), 2);
+        var projectId = Guid.NewGuid();
+        ProjectData Capture() => ProjectData.Capture(project.Name, project.Root, false, open.Sources,
+            open.Inputs, open.Review.Snapshot, project.View, 2, open.Rows) with { ProjectId = projectId };
+        var digest = ProjectFile.Save(FileName, Capture(), null);
+        var saved = ProjectFile.Read(FileName).Data;
+        Assert.False(Verified(saved.Open(), "tree"));
+        Assert.True(Verified(saved.Open(), "road"));
+        var blocked = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(1, blocked.Blocked);
+        Assert.Contains(blocked.Lines, l => l.Path == path && l.Blocker == "Empty DDS");
+        Assert.Empty(blocked.Files);
+        Assert.Throws<InvalidDataException>(() => LooseBuild.Publish(FileName, digest, null, blocked));
+
+        open = saved.Open();
+        tree = open.Rows.Single(r => r.Key == "tree");
+        var repair = tree.Read(project.Root, 2);
+        open.Review.Override("tree", path, new Decision("Exception", repair.Source, repair.Maps[path],
+            BaselineHash: tree.Read(project.Root, 0).Hash(path)));
+        digest = ProjectFile.Save(FileName, Capture(), digest);
+        var plan = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(0, plan.Blocked);
+        Assert.Equal(path, Assert.Single(plan.Files).Path);
+        var payload = LooseBuild.Publish(FileName, digest, null, plan);
+        Assert.Equal("replacement", File.ReadAllText(Path.Combine(payload, path)));
+    }
+
     private (ProjectData Data, string Digest) BuildProject()
     {
         File.WriteAllText(Path.Combine(home, "A", "tree.dds"), "new color");

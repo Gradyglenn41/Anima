@@ -27,6 +27,7 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
         {
             sample = new(provider.Id, "read-error");
         }
+        if (sample.Size == 0) return new(provider, sample, null, "Empty DDS");
         if (sample.Sha256 != null && sample.Size > Inspector.PreviewLimit)
             return new(provider, sample, null, "Preview exceeds 128 MiB");
         if (sample.Status != "visible" || data is null)
