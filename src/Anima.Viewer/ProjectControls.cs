@@ -13,6 +13,7 @@ public partial class MainWindow
 {
     private const string ProjectFilter = "Anima project|*.anima.json";
     private readonly DispatcherTimer autosave = new() { Interval = TimeSpan.FromSeconds(2) };
+    private Guid projectId;
     private string projectName = "Untitled";
     private string? destination, digest;
     private bool dirty, saving, closing, restoring;
@@ -84,6 +85,7 @@ public partial class MainWindow
         review = next;
         review.Edited += MarkDirty;
         destination = digest = requested = null;
+        projectId = Guid.Empty;
         projectName = "Untitled";
         dirty = false;
         generation = 0;
@@ -177,12 +179,14 @@ public partial class MainWindow
             bool isGame = game;
             int stamp = generation;
             var prior = digest;
+            Guid owner = same && projectId != Guid.Empty ? projectId : Guid.NewGuid();
             digest = await Task.Run(() =>
             {
                 string? expected = same ? prior : File.Exists(path) ? ProjectFile.Read(path, launchData: launchData).Digest : null;
                 var data = ProjectData.Capture(name, baseline, isGame, providers, candidates, state, view, stamp, rows);
-                return ProjectFile.Save(path, data, expected, launchData);
+                return ProjectFile.Save(path, data with { ProjectId = owner }, expected, launchData);
             });
+            projectId = owner;
             destination = path;
             projectName = name;
             if (version == edits)
@@ -261,6 +265,15 @@ public partial class MainWindow
                 return;
             }
             next = await Task.Run(file.Data.Open);
+            if (!backup && file.Data.ProjectId != Guid.Empty)
+            {
+                try
+                {
+                    var prior = await Task.Run(() => LooseBuild.Previous(path, file.Data, launchData));
+                    prior?.Attach(next.Rows);
+                }
+                catch (Exception) { /* Unverified output never explains a baseline change. */ }
+            }
         }
         catch (Exception ex)
         {
@@ -295,6 +308,7 @@ public partial class MainWindow
         items = next.Rows;
         generation = next.Data.Generation + 1;
         projectName = next.Data.Name;
+        projectId = next.Data.ProjectId;
         if (!backup) { destination = path; digest = file.Digest; }
         dirty = backup;
         RestoreView(next.Data.View);

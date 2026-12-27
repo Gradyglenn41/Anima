@@ -128,6 +128,26 @@ internal sealed class TextureSet(string key)
         Results.Values.Any(current => current.Source.Id != other.Source.Id && current.Hash(Base) == color &&
             current.NormalHash is string existing && existing != normal);
 
+    public ExportLine[] PreviousOutput { get; set; } = [];
+
+    public bool MatchesOutput(string path, Bundle live) => PreviousOutput.Any(line =>
+        line.Path == path && line.Hash == live.Hash(path));
+
+    // Only explain a visible change when both the owned output hash and its
+    // recorded pre-build baseline agree. Keep the live preview independent.
+    public Bundle ComparisonBaseline(Decision choice, Bundle live)
+    {
+        if (PreviousOutput.Length == 0 || choice.Baseline == null) return live;
+        var maps = new Dictionary<string, Sample>(live.Maps);
+        foreach (var line in PreviousOutput)
+        {
+            if (line.Hash != live.Hash(line.Path) || choice.Baseline.Hash(line.Path) != line.BaselineHash) continue;
+            if (choice.Baseline.Maps.TryGetValue(line.Path, out var old)) maps[line.Path] = old;
+            else maps.Remove(line.Path);
+        }
+        return new Bundle(live.Source, maps);
+    }
+
     public bool Stale(Decision? choice)
     {
         if (choice == null) return false;
@@ -137,7 +157,8 @@ internal sealed class TextureSet(string key)
         bool Different(Bundle previous)
         {
             int? id = Find(previous.Source);
-            return id == null || Results.TryGetValue(id.Value, out var now) && !previous.SameRead(now);
+            return id == null || Results.TryGetValue(id.Value, out var now) && !previous.SameRead(
+                previous == choice.Baseline ? ComparisonBaseline(choice, now) : now);
         }
         return choice.Group != null && Different(choice.Group) ||
             choice.Baseline != null && Different(choice.Baseline) ||

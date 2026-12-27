@@ -382,4 +382,89 @@ public sealed class ProjectTests : IDisposable
         Assert.NotNull(Proposal.BaselineWarning(current, ["tree_msn.dds"], false, false));
     }
 
+
+    private (ProjectData Data, string Digest) BuildProject()
+    {
+        File.WriteAllText(Path.Combine(home, "A", "tree.dds"), "new color");
+        File.WriteAllText(Path.Combine(home, "A", "tree_g.dds"), "optional glow");
+        var open = project.Open();
+        var tree = open.Rows.Single(r => r.Key == "tree");
+        open.Review.Pick("tree", tree.Read(project.Root, 1), tree.Read(project.Root, 0), 2);
+        var data = ProjectData.Capture(project.Name, project.Root, false, open.Sources, open.Inputs,
+            open.Review.Snapshot, project.View, 2, open.Rows) with { ProjectId = Guid.NewGuid() };
+        return (data, ProjectFile.Save(FileName, data, null));
+    }
+
+    private sealed class Step(Action<int> callback) : IProgress<int>
+    {
+        public void Report(int value) => callback(value);
+    }
+
+    [Fact]
+    public void RebuildUsesOriginalSourceAndRemovesClearedFiles()
+    {
+        var (data, digest) = BuildProject();
+        var plan = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(2, plan.Files.Length);
+        Assert.Contains(plan.Files, l => l.Role == "glow" && l.Dependency.Contains("Optional"));
+        var folder = LooseBuild.Publish(FileName, digest, null, plan);
+        Assert.Equal("new color", File.ReadAllText(Path.Combine(folder, "tree.dds")));
+        Assert.False(File.Exists(Path.Combine(folder, "manifest.json")));
+        foreach (var file in plan.Files)
+            File.Copy(Path.Combine(folder, file.Path), Path.Combine(project.Root, file.Path), true);
+        var masked = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(2, masked.Files.Length);
+        Assert.All(masked.Files, f => Assert.Equal(data.Sources[0].Key, f.Source));
+        File.WriteAllText(Path.Combine(home, "A", "tree.dds"), "changed");
+        var changed = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(1, changed.Blocked);
+        Assert.Empty(changed.Files);
+        Assert.ThrowsAny<IOException>(() => LooseBuild.Publish(FileName, digest, null, masked));
+        Assert.Equal("new color", File.ReadAllText(Path.Combine(folder, "tree.dds")));
+        data.Choices.Remove("tree");
+        var cleared = ProjectFile.Save(FileName, data, digest);
+        LooseBuild.Publish(FileName, cleared, null, LooseBuild.Preview(FileName, cleared, null, default));
+        Assert.Empty(Directory.GetFileSystemEntries(folder));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InterruptedOrFailedCopyPreservesLastBuild(bool cancel)
+    {
+        var (data, digest) = BuildProject();
+        var folder = LooseBuild.Publish(FileName, digest, null, LooseBuild.Preview(FileName, digest, null, default));
+        var plan = LooseBuild.Preview(FileName, digest, null, default);
+        using var job = new CancellationTokenSource();
+        var progress = new Step(n =>
+        {
+            if (cancel) job.Cancel();
+            else File.Delete(Path.Combine(home, "A", "tree_g.dds"));
+        });
+        void Build() => LooseBuild.Publish(FileName, digest, null, plan, job.Token, progress);
+        if (cancel) Assert.Throws<OperationCanceledException>(Build);
+        else Assert.Throws<IOException>(Build);
+        Assert.Equal(plan.Prior!.BuildId, LooseBuild.Previous(FileName, data, null)!.BuildId);
+        Assert.Equal("optional glow", File.ReadAllText(Path.Combine(folder, "tree_g.dds")));
+    }
+
+    [Fact]
+    public void NeverReplaceUnownedOrEditedFolders()
+    {
+        var (data, digest) = BuildProject();
+        var plan = LooseBuild.Preview(FileName, digest, null, default);
+        var folder = Directory.CreateDirectory(LooseBuild.Folder(FileName));
+        Assert.ThrowsAny<Exception>(() => LooseBuild.Publish(FileName, digest, null, plan));
+        folder.Delete();
+        string payload = LooseBuild.Publish(FileName, digest, null, plan);
+        Assert.Throws<InvalidDataException>(() => LooseBuild.Previous(FileName, data with { ProjectId = Guid.NewGuid() }, null));
+        var extra = Path.Combine(payload, "private.txt");
+        File.WriteAllText(extra, "preserve");
+        Assert.Throws<InvalidDataException>(() => LooseBuild.Preview(FileName, digest, null, default));
+        Assert.Equal("preserve", File.ReadAllText(extra));
+        File.Delete(extra);
+        File.WriteAllText(Path.Combine(payload, "tree.dds"), "externally edited");
+        Assert.Throws<InvalidDataException>(() => LooseBuild.Previous(FileName, data, null));
+    }
+
 }

@@ -30,7 +30,8 @@ internal record ProjectFile(ProjectData Data, string Digest)
         bool Under(string parent) => path.StartsWith(Path.EndsInDirectorySeparator(parent) ? parent : parent + "\\",
             StringComparison.OrdinalIgnoreCase);
         bool InGame(string dataRoot) => Under(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(dataRoot))!);
-        if ((data.Game && InGame(data.Root)) || (launchData != null && InGame(launchData)) ||
+        if (folder.Split('\\').Any(part => part.Contains(".anima.json.build", StringComparison.OrdinalIgnoreCase)) ||
+            (data.Game && InGame(data.Root)) || (launchData != null && InGame(launchData)) ||
             folder.Split('\\').Intersect(reserved, StringComparer.OrdinalIgnoreCase).Any() || Under(data.Root) ||
             data.Sources.Any(s => s.Kind == "folder" ? Under(s.Origin) :
                 string.Equals(folder, Path.GetDirectoryName(s.Origin), StringComparison.OrdinalIgnoreCase)))

@@ -7,6 +7,7 @@
 *.anima.json
 *.anima.json.bak
 *.anima.json.tmp
+*.anima.json.build*
 *.sqlite*
 *.db
 *.log

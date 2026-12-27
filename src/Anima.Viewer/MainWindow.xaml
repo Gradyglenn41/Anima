@@ -4,7 +4,7 @@
  FontFamily="Segoe UI" FontSize="13" Background="#10151D" Foreground="#EDF2FA" PreviewKeyDown="Shortcut" AllowDrop="True" Drop="DropFiles">
  <Window.Resources>
   <DataTemplate x:Key="ExportRow">
-   <Border Margin="0,2" Background="#192330" CornerRadius="6" Padding="14,10">
+   <Border Margin="0,1" Background="#192330" CornerRadius="6" Padding="14,6">
     <Grid>
      <Grid.ColumnDefinitions>
       <ColumnDefinition Width="4*"/>
@@ -16,7 +16,7 @@
       <TextBlock Text="{Binding Member}" Foreground="#C6BEFF" TextWrapping="Wrap"/>
       <TextBlock Text="{Binding Dependency}" Foreground="#AABCD1" FontSize="12"/>
      </StackPanel>
-     <StackPanel>
+     <StackPanel Grid.Column="1" Margin="8,0">
       <TextBlock Text="{Binding Provider}" TextWrapping="Wrap" Foreground="#EDF2FA"/>
       <TextBlock Text="{Binding Role}" Foreground="#AABCD1"/>
      </StackPanel>

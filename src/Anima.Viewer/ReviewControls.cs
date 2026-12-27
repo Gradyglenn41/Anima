@@ -47,6 +47,8 @@ public partial class MainWindow
     {
         var d = review.Get(row.Key);
         List<string> parts = [];
+        if (row.Results.TryGetValue(0, out var live) && row.PreviousOutput.Any(l => row.MatchesOutput(l.Path, live)))
+            parts.Add("Previous output matches");
         if (row.Checking) parts.Add("Verifying…");
         if (otherGame || game && row.Results.TryGetValue(0, out var baseline) && baseline.Hash(row.Base) == null)
             parts.Add("Baseline unresolved");
