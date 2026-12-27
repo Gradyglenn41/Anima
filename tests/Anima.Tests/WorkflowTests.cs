@@ -195,4 +195,43 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("All textures", Viewer.ReviewFilters.QueueName("All sets"));
         Assert.Equal("Deferred", Viewer.ReviewFilters.QueueName("Deferred"));
     }
+
+    [Fact]
+    public void OpeningCompetitionUsesTheFirstComparisonEvenInAMixedScope()
+    {
+        var all = TextureSource.Index(Enumerable.Repeat(new Candidate(Directory.CreateDirectory(Pack).FullName), 5));
+        ProjectData.Identify(all);
+        var road = new TextureSet("road");
+        road.Sources[4] = all[3];
+        road.Sources[5] = all[4];
+        var city = new TextureSet("city");
+        foreach (var s in all.Take(3)) city.Sources[s.Provider.Id] = s;
+        var order = Viewer.ProviderColumns.Rank([city, road], review, false, road);
+        Assert.Equal([4, 5, 1, 2, 3], order);
+    }
+
+    private sealed class Reporter : IProgress<string>
+    {
+        public List<string> Stages { get; } = [];
+        public void Report(string value) => Stages.Add(value);
+    }
+
+    [Fact]
+    public void PlanningReportsFreshIndexAndPreviousOutputWithoutPaths()
+    {
+        Prepare(2, 1);
+        Assert.True(review.Approve([Read(rows[1])], 1));
+        var data = ProjectData.Capture("Example", Root, false, sources, Inputs, review.Snapshot,
+            ProjectView.Start, 1, rows) with { ProjectId = Guid.NewGuid() };
+        string path = Path.Combine(home, "Trial.anima.json");
+        ProjectFile.Save(path, data, null);
+        var digest = ProjectFile.Read(path).Digest;
+        var plan = LooseBuild.Preview(path, digest, null, default);
+        LooseBuild.Publish(path, digest, null, plan);
+        var progress = new Reporter();
+        var next = LooseBuild.Preview(path, digest, null, default, progress);
+        Assert.Equal(2, next.Files.Length);
+        Assert.Equal(["Checking previous output · file 1 / 2", "Checking previous output · file 2 / 2",
+            "Reindexing input 1 / 1", "Planning export · checking set 1 / 1"], progress.Stages);
+    }
 }

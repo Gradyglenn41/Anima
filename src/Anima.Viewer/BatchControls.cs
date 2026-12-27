@@ -176,6 +176,7 @@ public partial class MainWindow
         void Failed()
         {
             displayed = [];
+            cards.Children.Clear();
             ready.Clear();
             Update();
             cards.IsEnabled = false;

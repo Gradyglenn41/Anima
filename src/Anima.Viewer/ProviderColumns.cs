@@ -4,7 +4,7 @@ namespace Anima.Viewer;
 // recomputes the mapping shared by the header, previews and number keys.
 internal static class ProviderColumns
 {
-    public static int[] Rank(TextureSet[] rows, Review review, bool newestFirst)
+    public static int[] Rank(TextureSet[] rows, Review review, bool newestFirst, TextureSet? focus = null)
     {
         Dictionary<int, int> saved = [], changed = [], added = [], coverage = [];
         foreach (var row in rows)
@@ -31,7 +31,11 @@ internal static class ProviderColumns
         // Early v1 files have an addition generation but no individual source IDs.
         if (newestFirst && added.Count == 0)
             priority = priority.Concat(coverage.Keys.Where(id => !saved.ContainsKey(id)).OrderDescending());
-        return Best(saved).Take(1).Concat(priority).Concat(Best(saved)).Concat(Best(coverage)).Distinct().ToArray();
+        // A broad queue may open on a road even if most of its sets are landscapes.
+        // Anchor the first page to that initial comparison, then use scope coverage.
+        int[] first = focus == null ? [] : Rank([focus], review, newestFirst);
+        return first.Concat(Best(saved).Take(1)).Concat(priority).Concat(Best(saved))
+            .Concat(Best(coverage)).Distinct().ToArray();
     }
 
     public static int[][] Pages(int[] available, int[] relevant, int pin, int filter)

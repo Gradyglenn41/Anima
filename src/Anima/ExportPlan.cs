@@ -16,18 +16,21 @@ internal record ExportPlan(OpenedProject Project, ExportLine[] Lines, int Pendin
     // Always open new readers. The viewer index, preview cache and numeric
     // display IDs are not authority for a build.
     public static ExportPlan Create(ProjectData data, string? launchData, CancellationToken token = default,
-        BuildRecord? prior = null)
+        BuildRecord? prior = null, IProgress<string>? progress = null)
     {
         token.ThrowIfCancellationRequested();
-        var opened = data.Open();
+        var opened = data.Open(progress);
         prior?.Attach(opened.Rows);
         List<ExportLine> lines = [];
         int pending = 0;
+        int checkedSets = 0;
+        int total = data.Choices.Values.Count(d => !d.Pending && d.Action != "Deferred");
         foreach (var row in opened.Rows)
         {
             token.ThrowIfCancellationRequested();
             if (opened.Review.Get(row.Key) is not Decision choice) continue;
             if (choice.Pending || choice.Action == "Deferred") { pending++; continue; }
+            progress?.Report($"Planning export · checking set {++checkedSets:N0} / {total:N0}");
             foreach (var read in row.Revalidate(data.Root, choice, token)) row.Accept(read);
             lines.AddRange(Describe(opened, row, choice, data.DifferentGame(launchData)));
         }

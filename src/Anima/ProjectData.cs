@@ -167,7 +167,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
         foreach (var (key, added) in Alternatives) { Key(key); Require(added > 0 && added <= Generation); }
     }
 
-    public OpenedProject Open()
+    public OpenedProject Open(IProgress<string>? progress = null)
     {
         Validate();
         Inspector.Root(Root);
@@ -185,7 +185,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
                     { Reference = child.Key }, child.Paths));
         }
         var inputs = roots.Select(s => new Candidate(s.Origin, s.Mapping)).ToList();
-        var sources = TextureSource.Refresh(inputs, offline);
+        var sources = TextureSource.Refresh(inputs, offline, progress);
         Identify(sources);
         var providers = sources.ToDictionary(s => s.Provider.Reference, s => s.Provider);
         providers.Add(Guid.Empty, new Provider(0, Root, "baseline"));

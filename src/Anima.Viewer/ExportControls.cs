@@ -48,8 +48,12 @@ public partial class MainWindow
                 {
                     if (building) message.Text = $"Staging {n:N0} of {total:N0} files";
                 });
+                var checking = new Progress<string>(stage =>
+                {
+                    if (building) message.Text = stage;
+                });
                 string path = await Task.Run(() => LooseBuild.Publish(project, expected, launchData, plan,
-                    cancel.Token, progress));
+                    cancel.Token, progress, checking));
                 BuildRecord.Attach(items, plan.Files);
                 message.Text = $"Built Anima Output    ·    {total:N0} files verified    ·    Hover for folder";
                 message.ToolTip = path;
@@ -82,7 +86,11 @@ public partial class MainWindow
             try
             {
                 var token = cancel.Token;
-                var plan = await Task.Run(() => LooseBuild.Preview(project, expected, launchData, token));
+                var progress = new Progress<string>(stage =>
+                {
+                    if (!token.IsCancellationRequested && preview == null) counts.Text = stage;
+                });
+                var plan = await Task.Run(() => LooseBuild.Preview(project, expected, launchData, token, progress));
                 if (token.IsCancellationRequested) return;
                 preview = plan;
                 list.ItemsSource = plan.Lines;

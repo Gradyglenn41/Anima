@@ -16,7 +16,7 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Complete · Windows results](docs/PHASE_1D1.md) |
 | [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | [Complete · Windows results](docs/PHASE_1D2.md) |
 | [1D.3](https://github.com/Gradyglenn41/Anima/issues/27) | [Measure collection review and rebuilds](docs/PHASE_1D3.md). | Complete |
-| [1D.4](https://github.com/Gradyglenn41/Anima/issues/29) | [Continue batch review, surface competing textures and explain progress](#phase-1d4). | Next |
+| [1D.4](https://github.com/Gradyglenn41/Anima/issues/29) | [Continue batch review, surface competing textures and explain progress](docs/PHASE_1D4.md). | Owner review |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | After 1D.4 |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
 | [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
@@ -132,6 +132,8 @@ The [implementation and Windows results](docs/PHASE_1D2.md) cover the four check
 Known oversized companions can be verified without decoding. The subsequent review added an empty DDS guard for linked sets, batch approval and publication. Preserve actual sizes and hashes for diagnosis. A valid explicit map exception can repair a set.
 
 #### Phase 1D.4
+
+[Windows results and limits](docs/PHASE_1D4.md) · 36 approvals in eight pages with no automatic blocker repeats. Owner review is pending.
 
 [Review efficiency and navigation · #29](https://github.com/Gradyglenn41/Anima/issues/29). In 1D.3, 11 six-card pages yielded 36 approvals and 10 distinct blockers. Repeated blockers occupied 20 of 66 positions. Only 113 set keys had multiple candidate providers. Make it easy to find the decisions that matter and continue where the reviewer stopped.
 

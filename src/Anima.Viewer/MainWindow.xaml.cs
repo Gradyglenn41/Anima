@@ -201,12 +201,13 @@ public partial class MainWindow : Window
         var owner = projectId;
         try
         {
+            var progress = new Progress<string>(message => { if (indexing) Status.Text = message; });
             var indexed = await Task.Run(() =>
             {
                 Inspector.Root(root);
                 IReadOnlyList<Candidate> candidates = relocation is { } move ? move.Inputs : inputs;
-                var providers = additions != null ? sources.Concat(TextureSource.Index(additions, count)).ToList()
-                    : count == 0 ? TextureSource.Index(inputs) : TextureSource.Refresh(candidates, sources);
+                var providers = additions != null ? sources.Concat(TextureSource.Index(additions, count, progress)).ToList()
+                    : count == 0 ? TextureSource.Index(inputs, progress: progress) : TextureSource.Refresh(candidates, sources, progress);
                 if (relocation is { } target)
                 {
                     var source = providers.Where(s => s.Provider.Parent == null).ElementAt(target.Slot);
@@ -215,7 +216,7 @@ public partial class MainWindow : Window
                 }
                 ProjectData.Identify(providers);
                 var rows = ProjectData.Group(providers, state);
-                LooseBuild.AttachForReview(rows, project, owner, root, launchData);
+                LooseBuild.AttachForReview(rows, project, owner, root, launchData, progress: progress);
                 return (providers, rows);
             });
             if (relocation is { } located) inputs[located.Slot] = located.Inputs[located.Slot];
@@ -437,11 +438,12 @@ public partial class MainWindow : Window
             (Folder.SelectedIndex <= 0 || row.Folder == folder || row.Folder.StartsWith(folder + "\\", StringComparison.Ordinal)) &&
             (search.Length == 0 || row.Key.Contains(search, StringComparison.OrdinalIgnoreCase) || Candidates(row).Any(id => row.Members(row.Sources[id]).Any(p => p.Contains(search, StringComparison.OrdinalIgnoreCase))))).ToArray();
         var visible = scope.Where(Matches).ToArray();
+        var pick = visible.FirstOrDefault(r => r.Key == target) ?? (strict ? null : visible.FirstOrDefault());
         if (relevant == null && visible.Length != 0 && FilterId == 0)
         {
             bool narrowed = search.Length != 0 || Categories.SelectedIndex > 0 || Folder.SelectedIndex > 0;
-            relevant = narrowed || Queue.SelectedIndex is not (0 or 9)
-                ? ProviderColumns.Rank(visible, review, Queue.SelectedIndex == 1) : [];
+            relevant = narrowed || Queue.SelectedIndex != 9
+                ? ProviderColumns.Rank(visible, review, Queue.SelectedIndex == 1, pick) : [];
         }
         Heading.Text = Queue.SelectedItem?.ToString() ?? "";
         RefreshStats(visible.Length);
@@ -449,7 +451,6 @@ public partial class MainWindow : Window
         updating = true;
         Files.SelectedItem = null;
         Files.ItemsSource = visible;
-        var pick = visible.FirstOrDefault(r => r.Key == target) ?? (strict ? null : visible.FirstOrDefault());
         Files.SelectedItem = pick;
         bool matched = resume != null && pick != null && pick.Key == resume.Focus;
         if (pick != null && !matched) Files.ScrollIntoView(pick);

@@ -269,11 +269,12 @@ public partial class MainWindow
                 ProjectMessage("Open canceled");
                 return;
             }
+            var progress = new Progress<string>(message => { if (restoring) ProjectMessage(message); });
             next = await Task.Run(() =>
             {
-                var opened = file.Data.Open();
+                var opened = file.Data.Open(progress);
                 if (!backup) LooseBuild.AttachForReview(opened.Rows, path, file.Data.ProjectId,
-                    file.Data.Root, launchData, file.Data);
+                    file.Data.Root, launchData, file.Data, progress);
                 return opened;
             });
         }
@@ -313,7 +314,10 @@ public partial class MainWindow
         projectId = next.Data.ProjectId;
         if (!backup) { destination = path; digest = file.Digest; }
         dirty = backup;
-        RestoreView(next.Data.View);
+        var view = next.Data.View;
+        if (view.Queue == "New alternatives" && items.Any(row => row.Added == generation))
+            view = view with { Columns = null, Page = 0 };
+        RestoreView(view);
         ProjectMessage(backup ? "Recovered previous copy · Save As…" : "Opened · Autosave on");
         VerifyChoices();
         restoring = false;
@@ -401,14 +405,21 @@ public partial class MainWindow
         Verification.Text = "";
         try
         {
+            IProgress<int> progress = new Progress<int>(number =>
+            {
+                if (verification == job && !job.IsCancellationRequested)
+                    Verification.Text = $"Revalidating sources · choice {number:N0} / {work.Length:N0}";
+            });
             var pending = new Queue<(TextureSet Row, Decision? Pick)>(work);
             while (pending.Count > 0)
             {
                 var batch = new (TextureSet Row, Decision? Pick)[Math.Min(12, pending.Count)];
                 for (int i = 0; i < batch.Length; i++) batch[i] = pending.Dequeue();
-                Verification.Text = $"Verifying choices   {count:N0} / {work.Length:N0}";
-                var results = await Task.Run(() => batch.Select(pair =>
-                    pair.Row.Revalidate(baseline, pair.Pick!, job.Token)).ToArray());
+                var results = await Task.Run(() => batch.Select((pair, i) =>
+                {
+                    progress.Report(count + i + 1);
+                    return pair.Row.Revalidate(baseline, pair.Pick!, job.Token);
+                }).ToArray());
                 if (job.IsCancellationRequested) return;
                 foreach (var (pair, reads) in batch.Zip(results))
                 {

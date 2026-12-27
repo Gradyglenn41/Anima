@@ -1,6 +1,6 @@
 # Working on Anima
 
-Next is **1D.4 · Review efficiency and navigation** in [issue #29](https://github.com/Gradyglenn41/Anima/issues/29). Read the [phase plan](ROADMAP.md#phase-1d4), [collection findings](docs/PHASE_1D3.md), [build safeguards](docs/PHASE_1D2.md) and [viewer workflow](README.md#approve-and-build). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
+**1D.4 · Review efficiency and navigation** is ready for owner review in [issue #29](https://github.com/Gradyglenn41/Anima/issues/29). See the [Windows results](docs/PHASE_1D4.md). Read the [phase plan](ROADMAP.md#phase-1d4), [collection findings](docs/PHASE_1D3.md), [build safeguards](docs/PHASE_1D2.md) and [viewer workflow](README.md#approve-and-build). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
 
 ## Working agreement
 

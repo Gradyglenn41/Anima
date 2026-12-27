@@ -30,11 +30,19 @@ internal sealed class TextureSource(Provider provider)
     public IEnumerable<string> Paths => files.Keys;
     public bool Contains(string path) => files.ContainsKey(path);
 
-    public static List<TextureSource> Index(IEnumerable<Candidate> candidates, int offset = 0)
+    public static List<TextureSource> Index(IEnumerable<Candidate> candidates, int offset = 0,
+        IProgress<string>? progress = null) =>
+        IndexInputs(candidates.ToArray(), offset, progress);
+
+    private static List<TextureSource> IndexInputs(Candidate[] inputs, int offset, IProgress<string>? progress,
+        string? refresh = null)
     {
         List<TextureSource> result = [];
-        foreach (var candidate in candidates)
+        for (int i = 0; i < inputs.Length; i++)
         {
+            string stage = refresh ?? $"Indexing input {i + 1:N0} / {inputs.Length:N0}";
+            progress?.Report(stage);
+            var candidate = inputs[i];
             int id = offset + result.Count + 1;
             string origin = candidate.Origin;
             if (IsDds(origin))
@@ -68,6 +76,8 @@ internal sealed class TextureSource(Provider provider)
                 {
                     string relative = Path.GetRelativePath(root, path);
                     folder.Add(relative, new(relative));
+                    if (folder.files.Count % 512 == 0)
+                        progress?.Report($"{stage} · {folder.files.Count:N0} DDS paths");
                 }
             }
             // Presentation order only. A folder's archives are separate providers.
@@ -79,7 +89,8 @@ internal sealed class TextureSource(Provider provider)
 
     // Refresh inputs independently. Keep unavailable names for review, never old
     // archive handles, file entries or bytes. The CLI and new drops still fail fast.
-    internal static List<TextureSource> Refresh(IReadOnlyList<Candidate> inputs, List<TextureSource> previous)
+    internal static List<TextureSource> Refresh(IReadOnlyList<Candidate> inputs, List<TextureSource> previous,
+        IProgress<string>? progress = null)
     {
         var roots = previous.Where(s => s.Provider.Parent == null).ToArray();
         if (roots.Length != inputs.Count) throw new InvalidOperationException("Input list changed");
@@ -87,10 +98,11 @@ internal sealed class TextureSource(Provider provider)
         List<TextureSource> result = [];
         for (int i = 0; i < inputs.Count; i++)
         {
+            string stage = $"Reindexing input {i + 1:N0} / {inputs.Count:N0}";
             var old = roots[i];
             int parent = result.Count + 1;
             List<TextureSource> fresh;
-            try { fresh = Index([inputs[i]], result.Count); }
+            try { fresh = IndexInputs([inputs[i]], result.Count, progress, stage); }
             catch (Exception e) when (Bsa.ReadFailure(e))
             {
                 fresh = [];
