@@ -342,4 +342,44 @@ public sealed class ProjectTests : IDisposable
         Assert.False(review.Approve(page, 2));
     }
 
+
+    [Fact]
+    public void PlanUsesApprovedExceptionAndSkipsBaselineDuplicates()
+    {
+        var before = ExportPlan.Create(project, null);
+        Assert.Empty(before.Files);
+        Assert.Equal(2, before.Pending);
+        File.WriteAllText(Path.Combine(home, "B", Normal), "replacement");
+        var changed = ExportPlan.Create(project, null);
+        Assert.Equal(1, changed.Blocked);
+        Assert.All(changed.Lines.Where(l => l.Set == "tree"), l => Assert.Null(l.Blocker));
+
+        var open = project.Open();
+        var road = open.Rows.Single(r => r.Key == "road");
+        open.Review.ToggleLock("road");
+        open.Review.Override("road", Normal, new Decision("Exception", open.Sources[1].Provider,
+            road.Read(project.Root, 2).Maps[Normal], BaselineHash: road.Read(project.Root, 0).Hash(Normal)));
+        var revised = ProjectData.Capture(project.Name, project.Root, false, open.Sources, open.Inputs,
+            open.Review.Snapshot, project.View, 2, open.Rows);
+        var line = Assert.Single(ExportPlan.Create(revised, null).Files);
+        Assert.Equal(Normal, line.Path);
+        Assert.Equal(project.Sources[1].Key, line.Source);
+        Assert.Contains("exception", line.Dependency);
+    }
+
+    [Fact]
+    public void WholeSetBlocksOnMissingNormalAndGameMiss()
+    {
+        var choices = project.Choices;
+        choices["road"].Exceptions.Clear();
+        Assert.Equal(1, ExportPlan.Create(project, null).Blocked);
+        var open = project.Open();
+        var tree = open.Rows.Single(r => r.Key == "tree");
+        var current = tree.Read(project.Root, 0);
+        Assert.Null(Proposal.BaselineWarning(current, ["tree.dds"], true, false));
+        Assert.NotNull(Proposal.BaselineWarning(current, ["tree.dds"], true, true));
+        Assert.NotNull(Proposal.BaselineWarning(current, ["tree_m.dds"], true, false));
+        Assert.NotNull(Proposal.BaselineWarning(current, ["tree_msn.dds"], false, false));
+    }
+
 }
