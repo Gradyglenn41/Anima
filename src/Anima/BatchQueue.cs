@@ -17,6 +17,28 @@ internal sealed class BatchQueue(Review review, TextureSet[] scope, Guid filter)
 
     public BatchCursor Position(TextureSet row) => new(row.Key, review.Get(row.Key)!.Source!.Reference);
 
+    // Rows are sorted by ordinal key. Approval and holds shrink the pending
+    // list, so a numeric page offset would skip or repeat work.
+    public BatchCursor? After(string key)
+    {
+        var rows = Rows(BatchLane.Pending);
+        var next = rows.FirstOrDefault(r => string.CompareOrdinal(r.Key, key) > 0) ?? rows.FirstOrDefault();
+        return next == null ? null : Position(next);
+    }
+
+    public bool SameScope(TextureSet[] rows, Guid provider) =>
+        filter == provider && scope.Select(r => r.Key).SequenceEqual(rows.Select(r => r.Key));
+
+    // Never release holds using a stale scope. The caller closes the dialog
+    // on a mismatch so reopening starts with the freshly indexed collection.
+    public BatchQueue? RetryAfterRefresh(TextureSet[] rows, Guid provider, BatchCursor[] shown)
+    {
+        if (!SameScope(rows, provider) || shown.Any(c => !Includes(c.Key) ||
+            review.Get(c.Key)?.Source?.Reference != c.Provider)) return null;
+        review.Retry(shown.Select(c => c.Key));
+        return new BatchQueue(review, rows, provider);
+    }
+
     public TextureSet[] Page(BatchLane lane, BatchCursor? start = null)
     {
         var rows = Rows(lane);

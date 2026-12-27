@@ -31,6 +31,7 @@ public partial class MainWindow
         var keys = scope.Select(r => r.Key).ToHashSet();
         var filter = ReferenceFor(FilterId);
         var queue = new BatchQueue(review, scope, filter);
+        var history = new Review.BatchHistory(review);
         int stamp = generation;
         var lane = BatchLane.Pending;
         TextureSet[] displayed = [];
@@ -82,7 +83,7 @@ public partial class MainWindow
 
         void Move(bool forward)
         {
-            if (busy || review.Move(forward) is not string key) return;
+            if (busy || history.Move(forward) is not string key) return;
             var d = review.Get(key);
             var anchor = d is { Pending: true, Source: { } p } ? new BatchCursor(key, p.Reference) : null;
             Load(d?.Lane ?? BatchLane.Pending, 0, anchor);
@@ -113,10 +114,15 @@ public partial class MainWindow
             int guarded = keys.Count(k => !queue.Includes(k) && (review.Get(k) is { Pending: false }
                 or { Locked: true } or { Exceptions.Count: > 0 } || review.Snapshot.Exclusions.Any(x => x.Key == k)));
             counts.Text = $"Scope   {keys.Count:N0} sets    /    {total:N0} affected    /    {guarded:N0} protected    /    {keys.Count - total - guarded:N0} skipped";
-            undo.IsEnabled = review.CanUndo;
-            redo.IsEnabled = review.CanRedo;
+            undo.IsEnabled = history.CanUndo;
+            redo.IsEnabled = history.CanRedo;
             var remaining = queue.Rows(lane);
             var last = displayed.LastOrDefault();
+            if (lane == BatchLane.Pending && last != null)
+            {
+                var first = displayed.FirstOrDefault(r => review.Get(r.Key)?.Lane == BatchLane.Pending);
+                Bookmark(first == null ? queue.After(last.Key) : queue.Position(first));
+            }
             previousPage.IsEnabled = offset > 0 && remaining.Length > 0;
             nextPage.IsEnabled = last != null && remaining.Any(r => string.CompareOrdinal(r.Key, last.Key) > 0);
             proceed.IsEnabled = displayed.Length > 0;
@@ -127,6 +133,11 @@ public partial class MainWindow
                     : total > 0 ? "End of pass · review blocked or deferred cards" : "No pending cards in scope"
                 : lane == BatchLane.Pending ? $"{ready.Count} ready of {displayed.Length} shown  ·  Only ready cards will be approved"
                     : "Retry refreshes inputs and returns these cards for review";
+        }
+
+        void Bookmark(BatchCursor? position)
+        {
+            if (batchCursor != position) { batchCursor = position; MarkDirty(); }
         }
 
         async void Load(BatchLane target, int start, BatchCursor? anchor = null, string[]? only = null)
@@ -140,11 +151,7 @@ public partial class MainWindow
             if (offset >= rows.Length) offset = 0;
             displayed = only == null ? queue.Page(lane, rows.Length > 0 ? queue.Position(rows[offset]) : null)
                 : rows.Where(r => only.Contains(r.Key)).Take(BatchQueue.Size).ToArray();
-            if (lane == BatchLane.Pending)
-            {
-                var position = displayed.Length == 0 ? null : queue.Position(displayed[0]);
-                if (batchCursor != position) { batchCursor = position; MarkDirty(); }
-            }
+            if (lane == BatchLane.Pending) Bookmark(displayed.Length == 0 ? null : queue.Position(displayed[0]));
             try
             {
                 foreach (var row in displayed)
@@ -187,22 +194,26 @@ public partial class MainWindow
         {
             if (busy || displayed.Length == 0) return;
             SetBusy("Rechecking displayed choices…");
-            bool SameScope() => stamp == generation && filter == ReferenceFor(FilterId) &&
-                keys.SetEquals(scope.Select(r => r.Key));
+            bool SameScope() => stamp == generation && queue.SameScope(scope, ReferenceFor(FilterId));
+            void Reopen()
+            {
+                window.Close();
+                Status.Text = "Collection changed · reopen Review batch to review the updated scope";
+            }
             try
             {
-                if (!SameScope()) { Failed(); return; }
+                if (!SameScope()) { Reopen(); return; }
                 if (lane != BatchLane.Pending)
                 {
-                    var retry = displayed.Select(r => r.Key).ToArray();
+                    var retry = displayed.Select(queue.Position).ToArray();
                     await Index(Selected?.Key);
                     if (!window.IsVisible) return;
-                    if (generation == stamp || filter != ReferenceFor(FilterId) ||
-                        !keys.SetEquals(scope.Select(r => r.Key))) { Failed(); return; }
+                    if (generation == stamp) { Failed(); return; }
+                    var refreshed = queue.RetryAfterRefresh(scope, ReferenceFor(FilterId), retry);
+                    if (refreshed == null) { Reopen(); return; }
                     stamp = generation;
-                    queue = new BatchQueue(review, scope, filter);
-                    review.Retry(retry);
-                    Load(BatchLane.Pending, 0, only: retry);
+                    queue = refreshed;
+                    Load(BatchLane.Pending, 0, only: retry.Select(c => c.Key).ToArray());
                     return;
                 }
                 if (ready.Count > 0)
@@ -210,7 +221,8 @@ public partial class MainWindow
                     var page = ready.ToArray();
                     bool valid = await Task.Run(() => BatchQueue.Recheck(page, root, game, otherGame, inputs, sources));
                     if (!window.IsVisible) return;
-                    if (!valid || !SameScope() || !review.Approve(page, generation))
+                    if (!SameScope()) { Reopen(); return; }
+                    if (!valid || !review.Approve(page, generation))
                     {
                         foreach (var p in page) review.Block(p with { Blocker = "Evidence changed · retry page" });
                         Failed();
@@ -226,7 +238,7 @@ public partial class MainWindow
                     }
                     Status.Text = $"Approved {page.Length} sets · Ctrl+Z undoes this page";
                 }
-                Load(BatchLane.Pending, 0);
+                Load(BatchLane.Pending, 0, queue.After(displayed[^1].Key));
             }
             catch (Exception) { if (window.IsVisible) Failed(); }
         }

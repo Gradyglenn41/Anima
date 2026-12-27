@@ -90,8 +90,31 @@ internal sealed class Review
         return entry.Key;
     }
 
-    public bool CanUndo => undo.Count != 0;
-    public bool CanRedo => redo.Count != 0;
+    // The modal dialog is the only editor while open. Keep the shared history
+    // intact for the main window, including pre-existing redo on a no-op visit.
+    public sealed class BatchHistory
+    {
+        private readonly Review review;
+        private readonly int floor;
+        private bool undidHere;
+
+        public BatchHistory(Review review)
+        {
+            this.review = review;
+            floor = review.undo.Count;
+        }
+
+        public bool CanUndo => review.undo.Count > floor;
+        // A local edit clears the old redo stack before it can be undone.
+        public bool CanRedo => undidHere && review.redo.Count > 0;
+
+        public string? Move(bool forward)
+        {
+            if (forward ? !CanRedo : !CanUndo) return null;
+            if (!forward) undidHere = true;
+            return review.Move(forward);
+        }
+    }
 
     // A blocked preview is diagnostic state, not a user edit in the undo stack.
     public void Block(Proposal card)

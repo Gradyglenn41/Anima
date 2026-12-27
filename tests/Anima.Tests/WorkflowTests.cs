@@ -31,6 +31,72 @@ public sealed class WorkflowTests : IDisposable
     private Proposal Read(TextureSet row) => Proposal.Read(row, review.Get(row.Key)!, Root, false, false);
 
     [Fact]
+    public void DialogHistoryStopsAtEntryAndLeavesGlobalUndoAndRedoIntact()
+    {
+        var queue = Prepare(7);
+        review.ToggleLock("06");
+        var history = new Review.BatchHistory(review);
+        Assert.False(history.CanUndo);
+        Assert.Null(history.Move(false));
+        Assert.True(review.Approve(queue.Page(BatchLane.Pending).Select(Read).ToArray(), 1));
+        Assert.Equal("00", history.Move(false));
+        Assert.Equal(6, queue.Rows(BatchLane.Pending).Length);
+        Assert.Null(history.Move(false));
+        Assert.True(review.Get("06")!.Locked);
+        Assert.Equal("00", history.Move(true));
+        Assert.Null(history.Move(true));
+
+        Assert.Equal("00", review.Move(false));
+        var reopened = new Review.BatchHistory(review);
+        Assert.False(reopened.CanRedo);
+        Assert.Null(reopened.Move(true));
+        Assert.Equal("00", review.Move(true));
+        Assert.Equal("00", review.Move(false));
+        Assert.Equal("06", review.Move(false));
+        Assert.False(review.Get("06")!.Locked);
+    }
+
+    [Fact]
+    public void ApprovalFromMiddleContinuesForwardThenWrapsToSkippedCards()
+    {
+        var queue = Prepare(15);
+        var middle = queue.Page(BatchLane.Pending, queue.Position(rows[6]));
+        review.Postpone("11");
+        Assert.True(review.Approve(middle.Take(5).Select(Read).ToArray(), 1));
+        var tail = queue.Page(BatchLane.Pending, queue.After(middle[^1].Key));
+        Assert.Equal(["12", "13", "14"], tail.Select(r => r.Key).ToArray());
+        Assert.True(review.Approve(tail.Select(Read).ToArray(), 1));
+        var first = queue.Page(BatchLane.Pending, queue.After(tail[^1].Key));
+        Assert.Equal("00", first[0].Key);
+        Assert.True(review.Approve(first.Select(Read).ToArray(), 1));
+        Assert.Null(queue.After(first[^1].Key));
+        Assert.Single(queue.Rows(BatchLane.Deferred));
+    }
+
+    [Fact]
+    public void RetryWithChangedScopeRetainsHoldsAndRecoversOnReopen()
+    {
+        var queue = Prepare(3, 1);
+        review.Block(Read(rows[0]));
+        review.Postpone("01");
+        BatchCursor[] shown = [queue.Position(rows[0])];
+        File.WriteAllText(Path.Combine(Pack, "00_n.dds"), "fixed");
+        File.WriteAllText(Path.Combine(Pack, "03.dds"), "unrelated");
+        var fresh = TextureSet.Group(TextureSource.Refresh(Inputs, sources));
+        Assert.Null(queue.RetryAfterRefresh(fresh, Guid.Empty, shown));
+        Assert.Null(queue.RetryAfterRefresh(rows, Guid.NewGuid(), shown));
+        Assert.Equal(BatchLane.Blocked, review.Get("00")!.Lane);
+        var reopened = new BatchQueue(review, fresh, Guid.Empty);
+        var retried = reopened.RetryAfterRefresh(fresh, Guid.Empty, shown);
+        Assert.NotNull(retried);
+        Assert.Equal("00", retried.Page(BatchLane.Pending)[0].Key);
+        Assert.Null(Read(fresh[0]).Blocker);
+        Assert.True(review.Get("00")!.Pending);
+        Assert.Equal(BatchLane.Deferred, review.Get("01")!.Lane);
+        Assert.Null(review.Get("03"));
+    }
+
+    [Fact]
     public void FullBlockedPageAndMixedPagesDoNotRepeat()
     {
         var queue = Prepare(46, 10);
