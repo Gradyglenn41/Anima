@@ -2,6 +2,8 @@
 
 [Owner review · #27](https://github.com/Gradyglenn41/Anima/issues/27) · Windows x64 · Based on the [corrected approval and build workflow](PHASE_1D2.md).
 
+**Recommendation** · Fix repeated blocked cards before 1E. Eleven six-card pages approved 36 sets. Twenty positions were repeats of earlier blockers. The first build verified 75 files and the rebuild kept 73. Disabling the disposable output restored all 355 sampled winners.
+
 ## A · Representative collection
 
 The main workload used **2,812 DDS entries, 2,510 distinct paths and 1,379 sets** across 14 independent candidates. Together the inputs occupied 9,077,030,752 bytes (8.45 GiB of file content). The separate loose baseline added 355 files (1,294,960,776 bytes), comprising 274 selected vanilla archive members and the 81 Northern Roads maps. This was a controlled baseline for measuring replacement and restoration. It does not reproduce a live load order.
@@ -42,6 +44,18 @@ The reference was Skyrim-2 Phase 2N.24 Build D, including Northern Roads and its
 
 A matching dirt or stone map is a real replacement opportunity. A trail variant with a shared normal may look incomplete under filename grouping. Never rename a PBR map or seasonal sibling to force a match. Keep shader and mesh requirements visible when assessing compatibility.
 
+### Separate variant and preparation trials
+
+The main mix stayed fixed while two extra landscape downloads were prepared externally with 7-Zip. A second standalone session combined these with Cathedral, Atlantean and Vanaheimr (five providers, 533 sets). Inspect compared ordinary landscape alternatives at their matching target, then TomatoRim and Vanaheimr at their shared PBR target. The latter had no matching loose baseline and remained unresolved.
+
+| External sample | Entries | Sets | Matching main paths | Bytes | Extraction elapsed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tomato's Complex Material Landscape AIO 2K Complete 4.0 | 371 | 163 | 230 | 2,002,712,584 | 25 min 38 s |
+| TomatoRim PBR Landscapes 2K 1.6, default | 427 | 217 | 377 | 2,186,351,604 | 30 min 16 s |
+| Skyrim 202X Architecture 10.0.1, selected city pairs added later | 14 | 7 | 14 | 486,716,424 | 4 min 19 s |
+
+These times include waiting on a heavily contended disk and writing disposable copies. They measure unattended extraction, not hands-on review time. They exclude listing, option selection and locating the data root. The first two 7z packages required choosing a complete or default subtree. The third used a data wrapper in a RAR. No mutually exclusive options were combined. The complex-material sample shared 13 paths with Northern Roads. Of the 427 TomatoRim entries, 422 were in the PBR namespace. The 377 overlapping paths were also present in Vanaheimr. Packed material maps with unrecognized suffixes can appear as separate sets. These comparisons establish path overlap only. No import feature was built.
+
 ## B · Reviewing a large collection
 
 ### What was timed
@@ -79,6 +93,20 @@ I kept the road base with a Nordic normal and selected and locked one city set. 
 
 ## C · Verification
 
+### Reload and previous output
+
+The fresh project was 330,379 bytes. Saving took 1.27 s. With no generated output active, the saved view returned in 1.83 s and showed the first image at 2.32 s. Background verification of 38 approved choices was observed from 1.85 to 3.03 s. All 38 checked cleanly. The separate winner audit ran afterwards.
+
+With the first payload enabled and a cold instrumented host, the saved view returned at 52.33 s, the visible rows filled at 63.55 s, and background verification ran from 52.57 to 87.84 s. The largest observed dispatcher sample gap during that pass was 56 ms. The two launches had different filesystem cache and disk queue conditions. Subtracting them would overstate the cost of the manifest alone.
+
+Rechecking with previous output active preserved all 38 approved choices. Using Current on the exported road normal left the same decision object and provider intact and explained how to reach the underlying file. Refresh through post-verification UI settling took 33.14 s. Adding 14 matching city files from Skyrim 202X Architecture 10.0.1 took 1.66 s immediately afterwards. Both retained the manifest match with zero changed decisions. Warm data matters. These are total refresh and add times including ownership checks, not an isolated measure of hashing overhead.
+
+The new provider raised the count to 15 with the same 1,379 keys. New alternatives showed exactly seven overlapping sets, including the locked selection and a deferral. The existing provider page initially showed three empty columns for those city rows. Filtering to the added provider revealed the actual comparison. There was no silent substitution.
+
+After canceling one build and denying access to a chosen source after preview for another, the viewer reported cancellation and failure respectively. A snapshot of every filename and hash including the manifest matched the last good build after each attempt.
+
+With the previous build still enabled, I updated one approved city base in the disposable candidate using the corresponding file from the competing pack. Only one set appeared in Changed sources. The plan blocked both maps in that set and offered 73 files. I cleared the choice and rebuilt. All other saved choices, the lock and exclusion survived. The kept road base and custom normal survived reopening, refresh, addition and rebuild.
+
 ### Large companion and archive reads
 
 Separate synthetic stress case, excluded from the inventory above. Two candidates shared an identical base and had different normals. An 8,192 × 4,096 uncompressed companion was 134,217,856 bytes, 128 bytes above the 128 MiB decode cap. The original viewer exported all three approved maps correctly but inspecting the oversized companion marked the selection changed. A refused decode returned no hash, which the UI compared with the previously verified hash.
@@ -88,3 +116,42 @@ The fix streams a fresh hash for a known oversized preview, leaves the image una
 The repeat stayed selected after inspection and publication. Both builds matched all three original SHA-256 values and manifest entries (134,349,184 bytes). The repeat peaked at 186 MiB working set. The regression test checks refusal to capture the large image, fresh hash evidence, output bytes and an actual replacement at the same path.
 
 A separate **real SSE BSA** trial indexed 46 sets, selected one base and normal and exported just two members (350,106 bytes). An independent BSA directory reader and decompressor verified both against the original members and manifest. This tests selective candidate reads and loose export. It gives no evidence of effective game archive order, which remains under [#4](https://github.com/Gradyglenn41/Anima/issues/4).
+
+## D · Build and rollback
+
+The test used a private portable MO2 instance, a disposable profile, synthetic plugin records for game detection and a separate loose baseline. A background desktop hosted the compatibility viewer. No game was launched. The lab verified the configured game root and sampled the actual virtual Data files. Only the loose payload was copied into a new disposable mod while MO2 was closed. Manifests and projects remained outside it.
+
+The audit was independent of the build. For each output I checked the exact relative path, provider key, saved map or exception hash, original candidate bytes, generated bytes and manifest SHA-256. I compared the baseline hash with the captured underlying winner, checked for extra or missing files and separately read the effective files through MO2, including unchanged paths. The 355-path winner audits are excluded from the preview and build times.
+
+| Run | Approved sets | Files | Bytes | Preview | Build | Payload rate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 38 | 75 | 240,528,880 | 63.70 s | 9.92 s | 23.1 MiB/s |
+| After clearing one set | 37 | 73 | 238,431,432 | 0.89 s | 17.64 s | 12.9 MiB/s |
+
+The first build copied 40 city maps, 34 landscape maps and one custom road normal. The rebuild dropped exactly the two cleared files. Every generated byte matched the approved evidence on both runs. The 73 retained paths and hashes were unchanged. Preview timings end when the build button was observed ready, including a 250 ms UI settling delay. Build time runs from activation through the success message and includes fresh checks and publication. Disk contention and cache state varied too much to interpret the second run as a slowdown caused by clearing one choice.
+
+Peak viewer working sets were 691 MiB during approval, 321 MiB during initial publication, 1,638 MiB during the enabled-output session including large city previews and preservation tests, and 405 MiB during the clean rebuild. These are process peaks, not allocation budgets. Free space stayed above 1,700 GiB at sampled checkpoints. A clean build needs space for the new staged payload while retaining the old one.
+
+### Independent results and checks
+
+| Effective loose reads in isolated MO2 | Paths checked | Different from underlying | Unexpected |
+| --- | ---: | ---: | ---: |
+| Original and first reopen, output absent | 355 each | 0 | 0 |
+| First output enabled | 355 | 75 | 0 |
+| Rebuilt output enabled | 355 | 73 | 0 |
+| Output disabled | 355 | 0 | 0 |
+
+The two cleared paths reverted with the new payload active. The unrelated city choice survived, and the custom road normal stayed attached to its provider. Disabling the test mod restored the entire baseline. The disposable profile ended with output disabled and Overwrite empty. MO2 rewrote its own disposable profile files during startup. Snapshots around the instrumented viewer found no profile or input metadata changes during its execution, and the external plugin list check stayed unchanged. The separately published MO2 executable also opened and closed on the private desktop. Release was built and published separately.
+
+Local checks passed for the staged diff, tracked paths, Markdown links, Windows Release build, all 105 automated tests and both viewer publish configurations. The oversized companion test was expanded in place. The automated tests use synthetic fixtures. Windows integration and manual archive preparation are separate from CI.
+
+## Decision for owner review
+
+**Address batch review before 1E.** Installed folders already exercised a realistic mix. The measured approval cost recurs each time a reviewer changes preferences. Download extraction was costly on this disk, but the tested packages also required intentional variant and data-root choices.
+
+1. **Continue past blocked cards.** Keep the six visible cards and explicit approval. After approval, retain the scope and offer the next unseen page. Put blocked or skipped rows in a counted, reachable list with reasons. Never approve or discard them implicitly. Preserve one-page undo.
+2. **Show the relevant providers first.** In New alternatives and Changed sources, bring the added or changed provider alongside Current and the saved choice. Keep locks, pending defaults and exceptions visible. Make it clear when another provider page contains the actual comparison.
+3. **Explain the wait.** Show progress separately for indexing, manifest checks and source verification. Retain explicit rechecks. Measure peak memory during large-map navigation before considering any cache expansion.
+4. **Then reassess [#7](https://github.com/Gradyglenn41/Anima/issues/7).** Begin with obvious single roots and explicit option selection. Keep installed or manually extracted variants as the fallback for ambiguous layouts. No need for a database, unrestricted approval, a new renderer, BSA packing or automatic deployment.
+
+The evidence covers file identity and viewer behavior. It does not establish visual quality in game, effective archive priority, shader compatibility, or human review speed. The trial did not change the live game, its profiles or load order. Keep [#27](https://github.com/Gradyglenn41/Anima/issues/27) open for the owner's decision.
