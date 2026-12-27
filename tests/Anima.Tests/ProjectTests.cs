@@ -454,7 +454,7 @@ public sealed class ProjectTests : IDisposable
         var (data, digest) = BuildProject();
         var plan = LooseBuild.Preview(FileName, digest, null, default);
         var folder = Directory.CreateDirectory(LooseBuild.Folder(FileName));
-        Assert.ThrowsAny<Exception>(() => LooseBuild.Publish(FileName, digest, null, plan));
+        Assert.Throws<ArgumentException>(() => LooseBuild.Publish(FileName, digest, null, plan));
         folder.Delete();
         string payload = LooseBuild.Publish(FileName, digest, null, plan);
         Assert.Throws<InvalidDataException>(() => LooseBuild.Previous(FileName, data with { ProjectId = Guid.NewGuid() }, null));
@@ -467,4 +467,44 @@ public sealed class ProjectTests : IDisposable
         Assert.Throws<InvalidDataException>(() => LooseBuild.Previous(FileName, data, null));
     }
 
+
+    [Fact]
+    public void ChangedRoadBlocksOnlyThatSetAndClearingItRetainsTheOtherMaps()
+    {
+        var (data, digest) = BuildProject();
+        var open = data.Open();
+        File.WriteAllText(Path.Combine(home, "A", "road.dds"), "new road");
+        open.Review.ToggleLock("road");
+        var road = open.Rows.Single(r => r.Key == "road");
+        open.Review.Pick("road", road.Read(data.Root, 1), road.Read(data.Root, 0), 3);
+        var revised = ProjectData.Capture(data.Name, data.Root, false, open.Sources, open.Inputs,
+            open.Review.Snapshot, data.View, 3, open.Rows) with { ProjectId = data.ProjectId };
+        digest = ProjectFile.Save(FileName, revised, digest);
+        var first = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(3, first.Files.Length);
+        var folder = LooseBuild.Publish(FileName, digest, null, first);
+        File.WriteAllText(Path.Combine(home, "B", Normal), "new normal");
+        var blocked = LooseBuild.Preview(FileName, digest, null, default);
+        Assert.Equal(1, blocked.Blocked);
+        Assert.Equal(2, blocked.Files.Length);
+        Assert.All(blocked.Files, f => Assert.Equal("tree", f.Set));
+        Assert.True(File.Exists(Path.Combine(folder, "road.dds")));
+        revised.Choices.Remove("road");
+        digest = ProjectFile.Save(FileName, revised, digest);
+        LooseBuild.Publish(FileName, digest, null, LooseBuild.Preview(FileName, digest, null, default));
+        Assert.False(File.Exists(Path.Combine(folder, "road.dds")));
+        Assert.Equal("optional glow", File.ReadAllText(Path.Combine(folder, "tree_g.dds")));
+    }
+
+    [Fact]
+    public void CheckNewMembershipBetweenPreviewAndBuildAndGuardOutputTrees()
+    {
+        var (data, digest) = BuildProject();
+        var original = LooseBuild.Preview(FileName, digest, null, default);
+        File.WriteAllText(Path.Combine(home, "A", "tree_m.dds"), "late mask");
+        Assert.Throws<IOException>(() => LooseBuild.Publish(FileName, digest, null, original));
+        Assert.False(Directory.Exists(LooseBuild.Folder(FileName)));
+        var nested = Directory.CreateDirectory(Path.Combine(LooseBuild.Folder(FileName), "extra"));
+        Assert.Throws<ArgumentException>(() => ProjectFile.Save(Path.Combine(nested.FullName, "x.anima.json"), data, null));
+    }
 }

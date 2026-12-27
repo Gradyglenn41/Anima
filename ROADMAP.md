@@ -14,7 +14,7 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side in WPF and choose replacements in memory. | [Complete · Windows checks](docs/PHASE_1C.md) |
 | [1C.4](https://github.com/Gradyglenn41/Anima/issues/21) | Review many texture sets at once with linked normals, folder navigation and review queues. | [Complete · results](docs/PHASE_1C4.md) |
 | [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Complete · Windows results](docs/PHASE_1D1.md) |
-| [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | Next · four checkpoints in one PR |
+| [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | [Implemented · Windows results](docs/PHASE_1D2.md) |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Convenience |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
 | [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
@@ -104,7 +104,7 @@ Group by normalized relative directory and stem using known suffixes as hints. K
 
 #### 1D.2 · Approve and build
 
-Build the first usable loose mod in one draft PR for [#6](https://github.com/Gradyglenn41/Anima/issues/6). Retain v1 project compatibility. Before relying on restored choices, exercise the #25 corrections on Windows, including declining a root change and navigating during verification.
+The [implementation and Windows results](docs/PHASE_1D2.md) cover the four checkpoints for [#6](https://github.com/Gradyglenn41/Anima/issues/6), v1 project loading and the #25 follow-up checks. Owner review is pending. Automatic game archive resolution remains open under [#4](https://github.com/Gradyglenn41/Anima/issues/4).
 
 | Checkpoint | Deliverable and acceptance |
 | --- | --- |
