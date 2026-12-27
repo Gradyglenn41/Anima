@@ -8,6 +8,7 @@ internal record ProjectView(string Queue, string Category, string Folder, string
     Guid Filter, Guid Pin, int Page, string? Focus, double Scroll, double Size,
     bool Collapse, bool HideExcluded, bool Advance, bool Inspect, bool Maps, string? Map)
 {
+    public Guid[]? Columns { get; init; }
     public BatchCursor? Batch { get; init; }
     public static ProjectView Start => new("Needs review", "All categories", "", "", default, default,
         0, null, 0, 132, true, false, false, false, false, null);
@@ -34,6 +35,7 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
 {
     public const int Current = 1;
     // Absent in early version 1 files. Assign at the next explicit save.
+    public Dictionary<string, Guid[]>? AddedSources { get; init; }
     public Guid ProjectId { get; init; }
 
     public bool DifferentGame(string? dataRoot) => Game && dataRoot != null &&
@@ -63,7 +65,11 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
         });
         return new(Current, name, root, game, providers, choices,
             review.Exclusions.Select(e => new Exclusion(e.Key, Guid.Parse(e.Origin))).ToArray(),
-            view, generation, rows.Where(r => r.Added > 0).ToDictionary(r => r.Key, r => r.Added));
+            view, generation, rows.Where(r => r.Added > 0).ToDictionary(r => r.Key, r => r.Added))
+        {
+            AddedSources = rows.Where(r => r.AddedSources.Count != 0)
+                .ToDictionary(r => r.Key, r => r.AddedSources.ToArray())
+        };
     }
 
     public void Validate()
@@ -106,6 +112,11 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
                     s.Origin.StartsWith(folder.Origin + "\\", StringComparison.OrdinalIgnoreCase));
         bool Known(Guid id) => id == Guid.Empty || sources.ContainsKey(id);
         Require(Known(View.Filter) && Known(View.Pin) && View.Page <= Sources.Length);
+        if (View.Columns != null)
+            Require(View.Columns.All(sources.ContainsKey) && View.Columns.Distinct().Count() == View.Columns.Length);
+        if (AddedSources != null)
+            foreach (var (key, ids) in AddedSources)
+                Require(Alternatives.ContainsKey(key) && ids.All(sources.ContainsKey));
         if (View.Batch != null)
         {
             Key(View.Batch.Key);
@@ -202,8 +213,10 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
         foreach (var row in rows)
         {
             row.Added = Alternatives.GetValueOrDefault(row.Key);
-            if (row.Sources.Values.Any(s => !saved.TryGetValue(s.Provider.Reference, out var paths) ||
-                !row.Members(s).Any(paths.Contains))) row.Added = Generation + 1;
+            var added = row.Sources.Values.Where(s => !saved.TryGetValue(s.Provider.Reference, out var paths) ||
+                !row.Members(s).Any(paths.Contains)).Select(s => s.Provider.Reference).ToArray();
+            if (added.Length != 0) row.Added = Generation + 1;
+            row.AddedSources.UnionWith(added.Length != 0 ? added : AddedSources?.GetValueOrDefault(row.Key) ?? []);
         }
         return new(this, inputs, sources, review, rows);
     }

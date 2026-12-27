@@ -240,6 +240,7 @@ public partial class MainWindow : Window
                 if (old.TryGetValue(row.Key, out var prior))
                 {
                     row.Added = prior.Added;
+                    row.AddedSources.UnionWith(prior.AddedSources);
                     if (additions == null)
                     {
                         if (prior.Results.Count > 0 && review.Get(row.Key)?.Group == null) previous[row.Key] = prior.Results.Values.ToArray();
@@ -247,12 +248,24 @@ public partial class MainWindow : Window
                     else
                     {
                         row.Changed = prior.Changed;
+                        row.ChangedSources.UnionWith(prior.ChangedSources);
                         foreach (var pair in prior.Results) row.Results.Add(pair.Key, pair.Value);
                     }
                 }
-                if (count > 0 && row.Sources.Values.Any(s => prior == null ||
-                    !prior.Sources.Values.Any(p => p.Provider.Reference == s.Provider.Reference))) row.Added = generation;
+                if (count > 0)
+                {
+                    var added = row.Sources.Values.Where(s => prior == null ||
+                        !prior.Sources.Values.Any(p => p.Provider.Reference == s.Provider.Reference))
+                        .Select(s => s.Provider.Reference).ToArray();
+                    if (added.Length > 0)
+                    {
+                        row.Added = generation;
+                        row.AddedSources.Clear();
+                        row.AddedSources.UnionWith(added);
+                    }
+                }
             }
+            relevant = null;
             BindSources(filterKey, folder, category);
             if (requested != null && first != null && !sources.Any(s => s.Contains(requested)))
                 first = "";
@@ -281,7 +294,11 @@ public partial class MainWindow : Window
     {
         if (previous.TryGetValue(row.Key, out var before) &&
             before.FirstOrDefault(b => b.Source.Error == null && b.Source.Identity == result.Source.Identity && b.Source.Kind == result.Source.Kind) is Bundle prior &&
-            !prior.SameRead(result)) row.Changed = true;
+            !prior.SameRead(result))
+        {
+            row.Changed = true;
+            row.ChangedSources.Add(result.Source.Id);
+        }
         row.Accept(result);
     }
 
@@ -395,13 +412,15 @@ public partial class MainWindow : Window
         if (!IsLoaded || updating || indexing) return;
         NavigationChanged();
         StopScan();
-        if (sender == Filter) { page = 0; UpdateLocate(); }
+        relevant = null;
+        page = 0;
+        if (sender == Filter) UpdateLocate();
         FilterPaths(Selected?.Key);
     }
 
     private void QueueChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (IsLoaded && !updating && !indexing) { NavigationChanged(); FilterPaths(Selected?.Key); }
+        if (IsLoaded && !updating && !indexing) { NavigationChanged(); relevant = null; page = 0; FilterPaths(Selected?.Key); }
     }
 
     private void FilterPaths(string? target = null, bool strict = false, ProjectView? resume = null)
@@ -415,6 +434,12 @@ public partial class MainWindow : Window
             (Folder.SelectedIndex <= 0 || row.Folder == folder || row.Folder.StartsWith(folder + "\\", StringComparison.Ordinal)) &&
             (search.Length == 0 || row.Key.Contains(search, StringComparison.OrdinalIgnoreCase) || Candidates(row).Any(id => row.Members(row.Sources[id]).Any(p => p.Contains(search, StringComparison.OrdinalIgnoreCase))))).ToArray();
         var visible = scope.Where(Matches).ToArray();
+        if (relevant == null && visible.Length != 0 && FilterId == 0)
+        {
+            bool narrowed = search.Length != 0 || Categories.SelectedIndex > 0 || Folder.SelectedIndex > 0;
+            relevant = narrowed || Queue.SelectedIndex is not (0 or 9)
+                ? ProviderColumns.Rank(visible, review, Queue.SelectedIndex == 1) : [];
+        }
         Heading.Text = Queue.SelectedItem?.ToString() ?? "";
         RefreshStats(visible.Length);
         UpdateHeaders();
@@ -461,26 +486,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private int[] Columns()
-    {
-        if (FilterId != 0) return [0, FilterId];
-        int perPage = pin == 0 ? 3 : 2;
-        var ids = sources.Where(s => s.Provider.Id != pin && s.Paths.Any()).Select(s => s.Provider.Id).ToArray();
-        int pages = Math.Max(1, (ids.Length + perPage - 1) / perPage);
-        page = Math.Clamp(page, 0, pages - 1);
-        var visible = ids.Skip(page * perPage).Take(perPage);
-        return (pin == 0 ? visible : visible.Prepend(pin)).Prepend(0).ToArray();
-    }
+    private int[]? relevant;
+    private int[][] columnPages = [[0]];
+    private int[] Columns() => columnPages[Math.Clamp(page, 0, columnPages.Length - 1)];
 
     private void UpdateHeaders()
     {
         Headers.Children.Clear();
+        int[] available = sources.Where(s => s.Paths.Any()).Select(s => s.Provider.Id).ToArray();
+        columnPages = ProviderColumns.Pages(available, relevant ?? [], pin, FilterId);
+        page = Math.Clamp(page, 0, columnPages.Length - 1);
         int[] ids = Columns();
-        int perPage = pin == 0 ? 3 : 2;
-        int pages = FilterId != 0 ? 1 : Math.Max(1, (sources.Count(s => s.Paths.Any() && s.Provider.Id != pin) + perPage - 1) / perPage);
-        Previous.IsEnabled = FilterId == 0 && page > 0;
-        Next.IsEnabled = FilterId == 0 && page + 1 < pages;
-        Page.Text = $"{(FilterId == 0 ? page + 1 : 1)} / {pages}";
+        Previous.IsEnabled = page > 0;
+        Next.IsEnabled = page + 1 < columnPages.Length;
+        var others = (relevant ?? []).Except(ids).Intersect(available).ToArray();
+        Page.Text = $"{page + 1} / {columnPages.Length}" + (others.Length > 0 ? $"  ·  +{others.Length} relevant" : "");
+        Page.ToolTip = others.Length == 0 ? "Page through all providers" :
+            "Relevant on other pages: " + string.Join(", ", others.Select(i => ShortName(sources[i - 1].Provider.Origin)));
         int number = 0;
         foreach (int id in ids)
         {

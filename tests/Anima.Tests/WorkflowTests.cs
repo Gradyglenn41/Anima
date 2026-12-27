@@ -114,4 +114,41 @@ public sealed class WorkflowTests : IDisposable
         Assert.False(review.Approve(page, 1));
         Assert.All(review.Snapshot.Decisions.Values, d => Assert.True(d.Pending));
     }
+
+    [Fact]
+    public void SevenNewCityAlternativesDisplaceRoadColumnsAndKeepPinAndFilter()
+    {
+        Prepare(7);
+        var all = TextureSource.Index(Enumerable.Repeat(new Candidate(Pack), 6));
+        ProjectData.Identify(all);
+        var city = TextureSet.Group(all.Skip(3));
+        review.Apply(city.Select(r => r.Key), all[3].Provider);
+        review.ToggleLock(city[0].Key);
+        foreach (var row in city) row.AddedSources.Add(all[5].Provider.Reference);
+        int[] order = Viewer.ProviderColumns.Rank(city, review, true);
+        int[] ids = [1, 2, 3, 4, 5, 6];
+        Assert.Equal([4, 6, 5], order);
+        var pages = Viewer.ProviderColumns.Pages(ids, order, 0, 0);
+        Assert.Equal([0, 4, 6, 5], pages[0]);
+        Assert.Equal([0, 1, 2, 3], pages[1]);
+        Assert.Equal([0, 2, 4, 6], Viewer.ProviderColumns.Pages(ids, order, 2, 0)[0]);
+        Assert.Equal([0, 5], Assert.Single(Viewer.ProviderColumns.Pages(ids, order, 2, 5)));
+        Assert.Equal(order, Viewer.ProviderColumns.Rank(city.Reverse().ToArray(), review, true));
+        Assert.True(review.Get(city[0].Key)!.Locked);
+    }
+
+    [Fact]
+    public void ChangedProviderIsVisibleAndExclusionsAreNotPreferred()
+    {
+        var all = TextureSource.Index(Enumerable.Repeat(new Candidate(Directory.CreateDirectory(Pack).FullName), 5));
+        ProjectData.Identify(all);
+        var row = new TextureSet("stone");
+        foreach (var source in all) row.Sources[source.Provider.Id] = source;
+        review.Apply([row.Key], all[2].Provider);
+        review.ToggleExclusion(row.Key, all[0].Provider);
+        row.ChangedSources.Add(5);
+        var order = Viewer.ProviderColumns.Rank([row], review, false);
+        Assert.Equal([3, 5, 2, 4], order);
+        Assert.Equal([0, 3, 5], Viewer.ProviderColumns.Pages([1, 2, 3, 4, 5], [3, 5], 0, 0)[0]);
+    }
 }

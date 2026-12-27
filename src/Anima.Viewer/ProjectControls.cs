@@ -82,6 +82,7 @@ public partial class MainWindow
         thumbnails.Clear();
         previous.Clear();
         review.Edited -= MarkDirty;
+        relevant = null;
         batchCursor = null;
         review = next;
         review.Edited += MarkDirty;
@@ -140,7 +141,9 @@ public partial class MainWindow
         Folder.SelectedIndex > 0 ? (string)Folder.SelectedItem : "", Search.Text,
         ReferenceFor(FilterId), ReferenceFor(pin), page, Selected?.Key, scrollOffset, SizeSlider.Value,
         HideSame.IsChecked == true, HideRejected.IsChecked == true, Auto.IsChecked == true,
-        Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath)) with { Batch = batchCursor };
+        Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath)) with {
+            Batch = batchCursor, Columns = relevant?.Select(ReferenceFor).ToArray()
+        };
 
     private async void SaveProject(object sender, RoutedEventArgs e) => await Save(false);
     private async void SaveCopy(object sender, RoutedEventArgs e) => await Save(true);
@@ -335,6 +338,7 @@ public partial class MainWindow
     {
         updating = true;
         batchCursor = view.Batch;
+        relevant = view.Columns?.Select(Slot).Where(id => id > 0).ToArray();
         pin = Slot(view.Pin);
         page = view.Page;
         Queue.SelectedItem = view.Queue;

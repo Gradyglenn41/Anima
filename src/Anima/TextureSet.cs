@@ -11,6 +11,8 @@ internal sealed class TextureSet(string key)
     public string Base => Key + ".dds";
     public Dictionary<int, TextureSource> Sources { get; } = [];
     public Dictionary<int, Bundle> Results { get; } = [];
+    public HashSet<Guid> AddedSources { get; } = [];
+    public HashSet<int> ChangedSources { get; } = [];
     public int Added { get; set; }
     public bool Changed { get; set; }
     public bool Checking { get; set; }
@@ -100,7 +102,11 @@ internal sealed class TextureSet(string key)
     public void Accept(Bundle bundle)
     {
         int id = bundle.Source.Id;
-        if (Results.TryGetValue(id, out var old) && !old.SameRead(bundle)) Changed = true;
+        if (Results.TryGetValue(id, out var old) && !old.SameRead(bundle))
+        {
+            Changed = true;
+            ChangedSources.Add(id);
+        }
         Results[id] = bundle;
     }
 
