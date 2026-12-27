@@ -11,6 +11,8 @@ public partial class MainWindow : Window
 {
     private string? root;
     private bool game;
+    private string? launchData;
+    private bool otherGame;
     private readonly List<Candidate> inputs = [];
     private List<TextureSource> sources = [];
     private readonly List<Image> images = [];
@@ -47,6 +49,7 @@ public partial class MainWindow : Window
                 {
                     case "--base" or "--game-root" when root == null:
                         if (!SetRoot(value, args[i] == "--game-root")) return;
+                        if (game) launchData = root;
                         break;
                     case "--source": inputs.Add(new(value)); break;
                     case "--path" when i >= 3 && args[i - 2] == "--source":
@@ -77,6 +80,7 @@ public partial class MainWindow : Window
         }
         root = next;
         game = isGame;
+        otherGame = false;
         RootLabel.Text = game ? "Game Data   /   Provider unknown" : $"Standalone   /   {ShortName(root)}";
         RootLabel.ToolTip = root;
         return true;
@@ -187,6 +191,7 @@ public partial class MainWindow : Window
         Status.Text = "Indexing candidate names…";
         var category = (Categories.SelectedItem as Category)?.Name;
         string? folder = Folder.SelectedItem as string;
+        pendingPosition = null;
         var old = items.ToDictionary(r => r.Key);
         int count = sources.Count;
         Guid filterKey = ReferenceFor(FilterId), pinned = ReferenceFor(pin);
@@ -306,7 +311,7 @@ public partial class MainWindow : Window
                     foreach (var result in entry.results) Accept(entry.row, result);
                 finished += batch.Length;
             }
-            FilterPaths(Selected?.Key);
+            RefreshQueue();
             foreach (var grid in realized.ToArray()) Populate(grid);
         }
         catch (OperationCanceledException) { }
@@ -318,6 +323,7 @@ public partial class MainWindow : Window
     private bool Stale(TextureSet row) => row.Changed || row.Stale(review.Get(row.Key));
     private bool Done(TextureSet row)
     {
+        if (otherGame) return false;
         var choice = review.Get(row.Key);
         if (choice == null) return !IsNew(row) && row.Results.Count == row.Sources.Count + 1 &&
             row.Results.TryGetValue(0, out var current) && !row.Changed &&
@@ -332,13 +338,13 @@ public partial class MainWindow : Window
         {
             case 0:
                 if (IsNew(row) || Stale(row)) return true;
-                if (decision == null && Identical(row)) return false;
+                if (!otherGame && decision == null && Identical(row)) return false;
                 return !Done(row) && decision?.Action != "Deferred";
             case 1: return IsNew(row);
             case 3: return Stale(row);
             case 5: return decision?.Action == "Deferred";
             case 6: return decision?.Group != null || decision?.Exceptions.Count > 0;
-            case 8: return row.Results.TryGetValue(0, out var current) && current.Hash(row.Base) == null;
+            case 8: return otherGame || row.Results.TryGetValue(0, out var current) && current.Hash(row.Base) == null;
             case 9: return true;
         }
         var ids = Candidates(row);
@@ -393,7 +399,7 @@ public partial class MainWindow : Window
         if (IsLoaded && !updating && !indexing) { NavigationChanged(); FilterPaths(Selected?.Key); }
     }
 
-    private void FilterPaths(string? target = null, bool strict = false)
+    private void FilterPaths(string? target = null, bool strict = false, ProjectView? resume = null)
     {
         UpdateCounts();
         string category = ((Category)Categories.SelectedItem).Name;
@@ -412,15 +418,17 @@ public partial class MainWindow : Window
         Files.ItemsSource = visible;
         var pick = visible.FirstOrDefault(r => r.Key == target) ?? (strict ? null : visible.FirstOrDefault());
         Files.SelectedItem = pick;
-        if (pick != null) Files.ScrollIntoView(pick);
-        updating = false;
+        bool matched = resume != null && pick != null && pick.Key == resume.Focus;
+        if (pick != null && !matched) Files.ScrollIntoView(pick);
         if (pick == null && Inspect.IsVisible) SetInspect(false);
+        updating = false;
         Status.Text = sources.Any(s => s.Provider.Error != null) ? "Provider unavailable · see provider list and refresh to retry" :
             strict && pick == null ? "No matching candidate path" :
             items.Length == 0 ? "Set a base, then drop folders, mapped DDS files or SSE archives" :
             pick == null ? "No matches · scan this scope or change filters" :
             "1–4  Select column     ↑ ↓  Move     Space  Inspect     D  Defer     Ctrl+Z / Y  Undo / Redo";
-        OpenSelected();
+        if (matched) RestorePosition(resume!);
+        else OpenSelected();
     }
 
     private void RefreshStats(int count)

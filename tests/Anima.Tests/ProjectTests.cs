@@ -184,6 +184,122 @@ public sealed class ProjectTests : IDisposable
     }
 
     [Fact]
+    public void CompareGameLocationsByDirectoryAndMode()
+    {
+        var game = project with { Game = true, Root = Path.Combine(home, "Game", "Data") };
+        Assert.False(game.DifferentGame(game.Root.ToUpperInvariant() + Path.DirectorySeparatorChar));
+        Assert.True(game.DifferentGame(Path.Combine(home, "Other", "Data")));
+        Assert.False(project.DifferentGame(game.Root));
+        Assert.False(game.DifferentGame(null));
+    }
+
+    [Fact]
+    public void ProtectBothGameTreesBeforeCreatingAnyProjectFiles()
+    {
+        string saved = Directory.CreateDirectory(Path.Combine(home, "Game", "Data")).FullName;
+        string launch = Directory.CreateDirectory(Path.Combine(home, "Other", "Data")).FullName;
+        var game = project with { Root = saved, Game = true };
+        foreach (string name in new[] { "Game", "Other" })
+        {
+            string root = Path.Combine(home, name);
+            foreach (string folder in new[] { root, Directory.CreateDirectory(Path.Combine(root, "Tools")).FullName })
+                Assert.Throws<ArgumentException>(() => ProjectFile.Save(Path.Combine(folder, "x.anima.json"), game, null, launch));
+            Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        }
+        string sibling = Directory.CreateDirectory(Path.Combine(home, "GameProjects")).FullName;
+        Assert.NotEmpty(ProjectFile.Save(Path.Combine(sibling, "x.anima.json"), game, null, launch));
+        Assert.Throws<ArgumentException>(() => ProjectFile.Save(Path.Combine(home, "Other", "x.anima.json"), project, null, launch));
+    }
+
+    [Theory]
+    [InlineData("road")]
+    [InlineData("tree")]
+    public void LockOnlyEditRetainsInFlightEvidence(string key)
+    {
+        var open = project.Open();
+        var row = open.Rows.Single(r => r.Key == key);
+        row.Checking = true;
+        var pick = open.Review.Get(key)!;
+        var reads = row.Revalidate(project.Root, pick);
+        open.Review.ToggleLock(key);
+        var current = open.Review.Get(key)!;
+        Assert.NotEqual(pick.Locked, current.Locked);
+        Assert.True(row.FinishVerification(pick, current, reads));
+        Assert.True(row.Resolved(current));
+    }
+
+    [Fact]
+    public void ChangedPickDiscardsOldReadsAndCanBeRetried()
+    {
+        var open = project.Open();
+        var row = open.Rows.Single(r => r.Key == "tree");
+        row.Checking = true;
+        var pick = open.Review.Get(row.Key)!;
+        var reads = row.Revalidate(project.Root, pick);
+        open.Review.Pick(row.Key, row.Read(project.Root, 2), row.Read(project.Root, 0), 2);
+        var current = open.Review.Get(row.Key)!;
+        Assert.False(row.FinishVerification(pick, current, reads));
+        Assert.False(row.FinishVerification(pick, null, reads));
+        Assert.Empty(row.Results);
+        Assert.True(row.Checking);
+        Assert.True(row.FinishVerification(current, current, row.Revalidate(project.Root, current)));
+        Assert.True(row.Resolved(current));
+    }
+
+    [Fact]
+    public void ChangedQueueReopensOnTheSavedNormalAfterBackgroundReads()
+    {
+        var view = project.View with { Queue = "Changed sources", Focus = "tree", Inspect = true,
+            Map = "tree_n.dds", Maps = true, Scroll = 0 };
+        ProjectFile.Save(FileName, project with { View = view }, null);
+        File.WriteAllText(Path.Combine(home, "A", "tree_n.dds"), "new normal");
+        File.WriteAllText(Path.Combine(home, "B", Normal), "also changed");
+
+        // Real WPF controls on a dedicated STA. No native picker or user input.
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var app = new Viewer.App();
+                app.Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        app.InitializeComponent();
+                        var window = new Viewer.MainWindow
+                        {
+                            ShowActivated = false, ShowInTaskbar = false,
+                            WindowStartupLocation = System.Windows.WindowStartupLocation.Manual,
+                            Left = -30000, Top = -30000
+                        };
+                        window.Show();
+                        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
+                        await window.OpenProject(FileName, false);
+                        for (int i = 0; i < 200 && !window.Verification.Text.StartsWith("Checked"); i++)
+                            await Task.Delay(25);
+                        Assert.StartsWith("Checked 2", window.Verification.Text);
+                        Assert.Equal(2, window.Files.Items.Count);
+                        Assert.Equal(view.Focus, Assert.IsType<TextureSet>(window.Files.SelectedItem).Key);
+                        Assert.True(window.Inspect.IsVisible);
+                        Assert.Equal(view.Map, window.PathLabel.Text);
+                        Assert.Equal(view.Map, window.CurrentView().Map);
+                        Assert.False(File.Exists(FileName + ".bak"));
+                    }
+                    catch (Exception ex) { failure = ex; }
+                    finally { app.Shutdown(); }
+                }, System.Windows.Threading.DispatcherPriority.Background);
+                app.Run();
+            }
+            catch (Exception ex) { failure = ex; }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "WPF verification timed out");
+        Assert.Null(failure);
+    }
+
+    [Fact]
     public void ValidateBeforeReplacing()
     {
         var digest = ProjectFile.Save(FileName, project, null);

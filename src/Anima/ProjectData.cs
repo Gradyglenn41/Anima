@@ -30,6 +30,10 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
 {
     public const int Current = 1;
 
+    public bool DifferentGame(string? dataRoot) => Game && dataRoot != null &&
+        !string.Equals(Path.TrimEndingDirectorySeparator(dataRoot), Path.TrimEndingDirectorySeparator(Root),
+            StringComparison.OrdinalIgnoreCase);
+
     public static ProjectData Capture(string name, string root, bool game, IReadOnlyList<TextureSource> sources,
         IReadOnlyList<Candidate> inputs, Review.State review, ProjectView view, int generation, TextureSet[] rows)
     {

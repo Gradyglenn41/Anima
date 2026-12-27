@@ -19,6 +19,7 @@ public partial class MainWindow
     private long edits;
     private CancellationTokenSource? verification;
     private double scrollOffset;
+    private ProjectView? pendingPosition;
 
     private void InitializeProjects()
     {
@@ -86,6 +87,8 @@ public partial class MainWindow
         projectName = "Untitled";
         dirty = false;
         generation = 0;
+        otherGame = false;
+        pendingPosition = null;
         ProjectMessage("Save to enable autosave");
     }
 
@@ -99,8 +102,9 @@ public partial class MainWindow
 
     private void NavigationChanged()
     {
-        if (IsLoaded && !updating && !restoring && !indexing && (destination != null || dirty || review.HasWork))
-            MarkDirty();
+        if (!IsLoaded || updating || restoring || indexing) return;
+        pendingPosition = null;
+        if (destination != null || dirty || review.HasWork) MarkDirty();
     }
 
     private void MarkDirty()
@@ -128,7 +132,7 @@ public partial class MainWindow
     private Guid ReferenceFor(int slot) => slot > 0 ? sources[slot - 1].Provider.Reference : Guid.Empty;
     private int Slot(Guid key) => sources.FindIndex(s => s.Provider.Reference == key) + 1;
 
-    private ProjectView CurrentView() => new(
+    internal ProjectView CurrentView() => pendingPosition ?? new ProjectView(
         (string?)Queue.SelectedItem ?? Queues[0], (Categories.SelectedItem as Category)?.Name ?? "All categories",
         Folder.SelectedIndex > 0 ? (string)Folder.SelectedItem : "", Search.Text,
         ReferenceFor(FilterId), ReferenceFor(pin), page, Selected?.Key, scrollOffset, SizeSlider.Value,
@@ -175,9 +179,9 @@ public partial class MainWindow
             var prior = digest;
             digest = await Task.Run(() =>
             {
-                string? expected = same ? prior : File.Exists(path) ? ProjectFile.Read(path).Digest : null;
+                string? expected = same ? prior : File.Exists(path) ? ProjectFile.Read(path, launchData: launchData).Digest : null;
                 var data = ProjectData.Capture(name, baseline, isGame, providers, candidates, state, view, stamp, rows);
-                return ProjectFile.Save(path, data, expected);
+                return ProjectFile.Save(path, data, expected, launchData);
             });
             destination = path;
             projectName = name;
@@ -230,7 +234,7 @@ public partial class MainWindow
             await OpenProject(backup ? dialog.FileName[..^4] : dialog.FileName, backup);
     }
 
-    private async Task OpenProject(string path, bool backup)
+    internal async Task OpenProject(string path, bool backup)
     {
         if (saving || restoring || choosing || indexing) return;
         // Stage the complete replacement, including source references, while
@@ -243,12 +247,20 @@ public partial class MainWindow
         try
         {
             path = Path.GetFullPath(path);
-            (file, next) = await Task.Run(() =>
+            file = await Task.Run(() => ProjectFile.Read(path, backup, launchData));
+            if (!Queues.Contains(file.Data.View.Queue)) throw new InvalidDataException("Invalid review queue.");
+            // Ask before indexing the saved installation or discarding the live review.
+            string? active = game ? root : launchData;
+            if (file.Data.DifferentGame(active) &&
+                MessageBox.Show(this, $"Current game Data:\n{active}\n\nSaved game Data:\n{file.Data.Root}\n\n" +
+                    "Open the saved location? A different launch root leaves the game baseline unresolved.",
+                    "Different game installation", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                    MessageBoxResult.No) != MessageBoxResult.Yes)
             {
-                var validated = ProjectFile.Read(path, backup);
-                if (!Queues.Contains(validated.Data.View.Queue)) throw new InvalidDataException("Invalid review queue.");
-                return (validated, validated.Data.Open());
-            });
+                ProjectMessage("Open canceled");
+                return;
+            }
+            next = await Task.Run(file.Data.Open);
         }
         catch (Exception ex)
         {
@@ -274,7 +286,8 @@ public partial class MainWindow
         BeginSession(next.Review);
         root = next.Data.Root;
         game = next.Data.Game;
-        RootLabel.Text = game ? "Game Data   /   Provider unknown" : $"Standalone   /   {ShortName(root)}";
+        otherGame = next.Data.DifferentGame(launchData);
+        RootLabel.Text = otherGame ? "Different game root   /   Baseline unresolved" : game ? "Game Data   /   Provider unknown" : $"Standalone   /   {ShortName(root)}";
         RootLabel.ToolTip = root;
         inputs.Clear();
         inputs.AddRange(next.Inputs);
@@ -321,19 +334,31 @@ public partial class MainWindow
         Inspect.Visibility = Visibility.Collapsed;
         Mode.Content = "Inspect  ·  Space";
         BindSources(view.Filter, view.Folder, view.Category);
-        FilterPaths(view.Focus);
-        if (view.Inspect && Selected != null && Selected.Key == view.Focus)
+        // A hash-dependent queue may be empty until the first verification or scan.
+        pendingPosition = view.Focus != null && Queue.SelectedIndex is 2 or 3 or 7 or 8 ? view : null;
+        FilterPaths(view.Focus, strict: pendingPosition != null, resume: view);
+    }
+
+    private void RefreshQueue()
+    {
+        var view = CurrentView();
+        FilterPaths(view.Focus, resume: view);
+    }
+
+    private void RestorePosition(ProjectView view)
+    {
+        pendingPosition = null;
+        updating = true;
+        try
         {
-            requested = view.Map;
-            SetInspect(true);
-            requested = null;
-        }
-        scrollOffset = view.Scroll;
-        if (view.Scroll > 0)
-        {
+            requested = view.Inspect ? view.Map : null;
+            if (view.Inspect && !Inspect.IsVisible) SetInspect(true);
+            else OpenSelected();
+            scrollOffset = view.Scroll;
             Files.UpdateLayout();
             FindScroll(Files)?.ScrollToVerticalOffset(view.Scroll);
         }
+        finally { requested = null; updating = false; }
 
         static ScrollViewer? FindScroll(DependencyObject node)
         {
@@ -358,24 +383,28 @@ public partial class MainWindow
         Verification.Text = "";
         try
         {
-            foreach (var batch in work.Chunk(12))
+            var pending = new Queue<(TextureSet Row, Decision? Pick)>(work);
+            while (pending.Count > 0)
             {
+                var batch = new (TextureSet Row, Decision? Pick)[Math.Min(12, pending.Count)];
+                for (int i = 0; i < batch.Length; i++) batch[i] = pending.Dequeue();
                 Verification.Text = $"Verifying choices   {count:N0} / {work.Length:N0}";
                 var results = await Task.Run(() => batch.Select(pair =>
                     pair.Row.Revalidate(baseline, pair.Pick!, job.Token)).ToArray());
                 if (job.IsCancellationRequested) return;
                 foreach (var (pair, reads) in batch.Zip(results))
                 {
-                    pair.Row.Checking = false;
-                    if (review.Get(pair.Row.Key) == pair.Pick)
-                        foreach (var bundle in reads) pair.Row.Accept(bundle);
+                    var current = review.Get(pair.Row.Key);
+                    if (pair.Row.FinishVerification(pair.Pick!, current, reads)) count++;
+                    else if (current?.Group != null || current?.Exceptions.Count > 0)
+                        pending.Enqueue((pair.Row, current));
+                    else pair.Row.Checking = false;
                 }
-                count += batch.Length;
                 ScheduleStats();
             }
-            if (count == 0) return;
+            if (work.Length == 0) return;
             Verification.Text = $"Checked {count:N0}   ·   {work.Count(p => Stale(p.Row)):N0} changed or unavailable";
-            if (Queue.SelectedIndex is 0 or 3 or 8) FilterPaths(Selected?.Key);
+            if (Queue.SelectedIndex is 0 or 3 or 8) RefreshQueue();
             else { UpdateCounts(); RefreshStats(Files.Items.Count); UpdateDecision(); }
             foreach (var grid in realized.Where(g => g.DataContext is TextureSet row && review.Get(row.Key) != null).ToArray())
                 Populate(grid);

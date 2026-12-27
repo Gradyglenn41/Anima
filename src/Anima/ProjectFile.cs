@@ -18,7 +18,7 @@ internal record ProjectFile(ProjectData Data, string Digest)
         MaxDepth = 24
     };
 
-    public static string Destination(string path, ProjectData data)
+    public static string Destination(string path, ProjectData data, string? launchData = null)
     {
         if (!Path.IsPathFullyQualified(path) || !path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Choose a local .anima.json file.");
@@ -27,9 +27,11 @@ internal record ProjectFile(ProjectData Data, string Digest)
         string name = Inspector.Normalize(Path.GetFileName(path));
         if (name.Length <= Extension.Length) throw new ArgumentException("Enter a project name.");
         string[] reserved = ["Data", "Overwrite", "mods", "output", "generated", "artifacts", "profiles", "textures", "meshes"];
-        bool Under(string parent) => path.StartsWith(Path.TrimEndingDirectorySeparator(parent) + "\\",
+        bool Under(string parent) => path.StartsWith(Path.EndsInDirectorySeparator(parent) ? parent : parent + "\\",
             StringComparison.OrdinalIgnoreCase);
-        if (folder.Split('\\').Intersect(reserved, StringComparer.OrdinalIgnoreCase).Any() || Under(data.Root) ||
+        bool InGame(string dataRoot) => Under(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(dataRoot))!);
+        if ((data.Game && InGame(data.Root)) || (launchData != null && InGame(launchData)) ||
+            folder.Split('\\').Intersect(reserved, StringComparer.OrdinalIgnoreCase).Any() || Under(data.Root) ||
             data.Sources.Any(s => s.Kind == "folder" ? Under(s.Origin) :
                 string.Equals(folder, Path.GetDirectoryName(s.Origin), StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Keep projects outside asset, deployment and output folders.");
@@ -59,19 +61,19 @@ internal record ProjectFile(ProjectData Data, string Digest)
         }
     }
 
-    public static ProjectFile Read(string path, bool backup = false)
+    public static ProjectFile Read(string path, bool backup = false, string? launchData = null)
     {
         var file = Decode(backup ? path + ".bak" : path);
-        Destination(path, file.Data);
+        Destination(path, file.Data, launchData);
         return file;
     }
 
     // A stale editor must never rotate another writer's newer copy into the
     // backup. Save As uses a new name unless replacement was explicitly approved.
-    public static string Save(string path, ProjectData data, string? expected)
+    public static string Save(string path, ProjectData data, string? expected, string? launchData = null)
     {
         data.Validate();
-        path = Destination(path, data);
+        path = Destination(path, data, launchData);
         string temp = Path.Combine(Path.GetDirectoryName(path)!, Guid.NewGuid().ToString("N") + Extension + ".tmp");
         string backup = path + ".bak";
         bool owned = false;
@@ -91,7 +93,7 @@ internal record ProjectFile(ProjectData Data, string Digest)
             }
             else
             {
-                if (Read(path).Digest != expected) throw new IOException("Project changed on disk. Use Save As.");
+                if (Read(path, launchData: launchData).Digest != expected) throw new IOException("Project changed on disk. Use Save As.");
                 if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
                     throw new UnauthorizedAccessException("Read-only project.");
                 if (File.Exists(backup))

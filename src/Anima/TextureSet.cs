@@ -104,6 +104,16 @@ internal sealed class TextureSet(string key)
         Results[id] = bundle;
     }
 
+    // Locking a row changes no evidence. Reject a different pick or map exception
+    // so its replacement can be checked independently.
+    public bool FinishVerification(Decision started, Decision? current, Bundle[] reads)
+    {
+        if (current == null || (started with { Locked = current.Locked }) != current) return false;
+        foreach (var bundle in reads) Accept(bundle);
+        Checking = false;
+        return true;
+    }
+
     public bool Resolved(Decision choice)
     {
         if (Checking || Changed || Stale(choice) || choice.SelectionWarning != null || !Results.ContainsKey(0))
