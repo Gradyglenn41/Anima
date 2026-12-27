@@ -51,6 +51,8 @@ Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Ru
 
 **When Current matches your last build**, Anima keeps your existing decision if you try to choose that output as a baseline. To choose the underlying map, disable the test output in MO2, relaunch Anima under that profile and refresh. To remove an override, clear the decision and rebuild. You can keep the original base and deliberately choose a different normal. Save As starts a separate output identity.
 
+**Empty DDS** means a source file has zero bytes. Its set cannot pass batch approval or export while the empty map is selected. Choose another pack or use **Inspect → Maps → Use map** to replace the affected map from a readable provider. The original pack keeps its warning.
+
 Export streams approved files, including companions above 128 MiB. Image previews retain their 128 MiB per-file limit. Inspect can verify a known oversized map by hash without decoding it. A capped preview alone does not invalidate a saved choice. See the [Windows verification report](docs/PHASE_1D2.md) for safety checks, output ownership and the unresolved game archive boundary.
 
 ## Review shortcuts

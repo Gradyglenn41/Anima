@@ -154,4 +154,8 @@ Local checks passed for the staged diff, tracked paths, Markdown links, Windows 
 3. **Explain the wait.** Show progress separately for indexing, manifest checks and source verification. Retain explicit rechecks. Measure peak memory during large-map navigation before considering any cache expansion.
 4. **Then reassess [#7](https://github.com/Gradyglenn41/Anima/issues/7).** Begin with obvious single roots and explicit option selection. Keep installed or manually extracted variants as the fallback for ambiguous layouts. No need for a database, unrestricted approval, a new renderer, BSA packing or automatic deployment.
 
-The evidence covers file identity and viewer behavior. It does not establish visual quality in game, effective archive priority, shader compatibility, or human review speed. The trial did not change the live game, its profiles or load order. Keep [#27](https://github.com/Gradyglenn41/Anima/issues/27) open for the owner's decision.
+The evidence covers file identity and viewer behavior. It does not establish visual quality in game, effective archive priority, shader compatibility, or human review speed. The trial did not change the live game, its profiles or load order. The owner accepted the trial for [#27](https://github.com/Gradyglenn41/Anima/issues/27) and chose [1D.4 · #29](https://github.com/Gradyglenn41/Anima/issues/29) before download import.
+
+### Follow-up from code review
+
+The empty character file was counted only in the inventory. Review found that the hash of an empty companion could pass the previous selection checks. The correction flags zero-byte DDS files, blocks affected batches and saved sets, and rejects empty copies during staging. A verified per-map exception can repair the effective selection. Synthetic tests cover an empty base, normal and optional glow map through save, reopen, blocked export and repair. This correction followed the Windows trial. The measurements above describe the original run.
