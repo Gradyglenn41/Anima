@@ -1,6 +1,6 @@
 # Working on Anima
 
-See the [1C.4 results](docs/PHASE_1C4.md) and [1C.4 · Review texture sets](https://github.com/Gradyglenn41/Anima/issues/21). Read the [roadmap](ROADMAP.md#phase-1c4), [viewer results](docs/PHASE_1C.md) and [1B comparison rules](docs/PHASE_1B.md). Build on the merged WPF viewer. Effective game archive order remains open in [#4](https://github.com/Gradyglenn41/Anima/issues/4) and can proceed independently.
+Next is **1D.1 · Save and reopen projects** in [issue #6](https://github.com/Gradyglenn41/Anima/issues/6). Read the [plan](ROADMAP.md#phase-1d1), [1C.4 results and corrections](docs/PHASE_1C4.md), [comparison rules](docs/PHASE_1B.md) and [viewer instructions](README.md#compare-visually). Keep automatic game archive priority separate in [#4](https://github.com/Gradyglenn41/Anima/issues/4).
 
 ## Working agreement
 
@@ -18,14 +18,20 @@ See the [1C.4 results](docs/PHASE_1C4.md) and [1C.4 · Review texture sets](http
 
 When a private assignment authorizes visual delivery, use only its verified owner-only phase folder for reviewed comparison PNGs. Keep raw evidence local and keep private links and folder IDs out of GitHub. The command-line checks need no screenshots.
 
-## Phase 1C.4
+## Phase 1D.1
 
-- **Select a set in one action.** Show the base texture in Overview. Keep matching normals and other unambiguous companions attached to the same provider. Collapse map controls until the user opens Inspect or a warning needs attention. Never require a separate click for a healthy normal.
-- Group by normalized relative directory and stem using the existing map roles. Names are hints. Preserve standalone maps, uncertain matches and explicit per-map exceptions. Never silently borrow from another source, including a loose file beside a BSA. A mapped single file gives no information about its siblings.
-- Record each included map's normalized path, provider, archive member if packed and digest. A set pick is one undoable action. Respect locks, exclusions and explicit exceptions. Leave unchecked or conflicting choices pending. Verify all relevant maps before hiding an identical set. Flag normal-only differences on the set row.
-- Reuse the existing linked viewer as Inspect. Preserve search, folder, source filters, scan scope, row and scroll position across view and map changes. Keep the MO2-visible or standalone baseline pinned and provider columns stable. Keep missing cells in place.
-- Limit scans to the requested scope. Reuse candidate indexes, virtualize rows, bound thumbnail memory and ignore stale loads after navigation or refresh. Run the [large-library checks](ROADMAP.md#phase-1c4) before considering more infrastructure.
-- Keep decisions in memory and defaults pending. Leave project saving, bulk approval and loose builds to [#6](https://github.com/Gradyglenn41/Anima/issues/6). Preserve `inspect`, `compare`, their JSON and exit codes. A game loose miss stays unresolved.
+- Start with a local, versioned JSON project. Keep project files, autosaves and backups private and separate from input roots, game Data, MO2 Overwrite and generated mods. Store review data and references only. No asset copies or thumbnail database.
+- Provide explicit Save, Save As and Open. After a destination is chosen, autosave settled edits safely. Write and validate a temporary file beside the destination, replace atomically and retain a recoverable previous version. Preserve the last good project on failed or interrupted writes. Report unsaved changes.
+- Validate schema, paths and source references before replacing a session. Handle malformed or newer files without overwriting them. A missing pack is recoverable. Preserve its decisions and let the user retry or locate it. Do not infer provider identity from a display number, filename or matching hash.
+- Restore the selected set, deliberate exceptions, locks, exclusions, deferrals, pending defaults and review position. Keep current baseline evidence, prior selections and new alternatives distinct. Recheck membership and hashes of reviewed maps before counting them as resolved. Leave unchecked or changed choices pending and preserve unaffected work.
+- Test a real save and restart, same-name normal edits, reordered providers, a missing and relocated input, failed save, backup recovery and a new competing pack. Include a representative mixed-resolution Windows trial. See the [acceptance checks](ROADMAP.md#phase-1d1).
+- Stop at project recovery and revalidation. Bulk approval, loose export and rollback are 1D.2. Preserve `inspect`, `compare`, their JSON and exit codes. A game loose miss stays unresolved.
+
+## Viewer invariants
+
+- Select a set in one action. Keep unambiguous same-provider normals attached. Respect explicit map exceptions, locks and exclusions. Missing or conflicting maps require attention. Only hide identical sets after comparing every relevant member.
+- Refresh inputs independently. Never reuse stale bytes from an unavailable source. Recheck both source and baseline before accepting a set or individual map. Evaluate completion using the effective combination while keeping original provider warnings visible.
+- Preserve queue, folder, search, row, scroll position and scan scope across Overview and Inspect. Keep scans scoped, thumbnails bounded and stale work out of the UI.
 - Prefer Release. Keep the CET opt-out confined to the separate `MO2` configuration and publish directory for affected setups. Verify the actual viewer host in isolated MO2. Retest Release after MO2 or USVFS upgrades. Never change system-wide protection. See the [Windows findings](docs/PHASE_1A.md).
 - Record focused automated tests and isolated Windows results separately. Describe any missing coverage. Use synthetic inputs for public examples and keep private comparisons out of GitHub.
 
