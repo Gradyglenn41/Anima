@@ -178,7 +178,7 @@ public partial class MainWindow : Window
     private TextureSet[] items = [], scope = [];
     private TextureSet? Selected => Files.SelectedItem as TextureSet;
     private int FilterId => Math.Max(0, Filter.SelectedIndex);
-    private int page, pin, generation;
+    private int page, generation;
     private string? requested;
     private bool updating;
     private CancellationTokenSource? scan;
@@ -198,7 +198,7 @@ public partial class MainWindow : Window
         pendingPosition = null;
         var old = items.ToDictionary(r => r.Key);
         int count = sources.Count;
-        Guid filterKey = ReferenceFor(FilterId), pinned = ReferenceFor(pin);
+        Guid filterKey = ReferenceFor(FilterId);
         var state = review.Snapshot;
         var project = destination;
         var owner = projectId;
@@ -237,7 +237,7 @@ public partial class MainWindow : Window
             bool interrupted = verification != null;
             verification?.Cancel();
             sources = indexed.providers;
-            pin = Slot(pinned);
+            shortlist.Enter(null);
             items = indexed.rows;
             if (owner != projectId) BuildRecord.Attach(items, []);
             foreach (var row in items)
@@ -494,7 +494,8 @@ public partial class MainWindow : Window
 
     private int[]? relevant;
     private int[][] columnPages = [[0]];
-    private int[] Columns() => columnPages[Math.Clamp(page, 0, columnPages.Length - 1)];
+    private int[] PageIds() => columnPages[Math.Clamp(page, 0, columnPages.Length - 1)];
+    private int[] Columns() => shortlist.Visible(PageIds(), ReferenceFor);
 
     private void ClearPreview()
     {
@@ -513,6 +514,8 @@ public partial class MainWindow : Window
 
     private void OpenSelected()
     {
+        shortlist.Enter(Inspect.IsVisible ? Selected?.Key : null);
+        UpdateHidden();
         ClearPreview();
         UpdateDecision();
         if (Inspect.IsVisible && Selected is TextureSet row)

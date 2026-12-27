@@ -6,6 +6,8 @@ namespace Anima.Viewer;
 
 public partial class MainWindow
 {
+    private readonly List<Guid> pins = [];
+    private readonly Shortlist shortlist = new();
     private int paneCount = 4;
     private bool fullscreen;
     private WindowState previousState;
@@ -68,10 +70,10 @@ public partial class MainWindow
     private void UpdateHeaders()
     {
         Headers.Children.Clear();
-        int[] available = sources.Where(s => s.Paths.Any()).Select(s => s.Provider.Id).ToArray();
-        columnPages = ProviderColumns.Pages(available, relevant ?? [], pin, FilterId, paneCount);
+        int[] available = sources.Where(s => s.Paths.Any() || s.Provider.Error != null).Select(s => s.Provider.Id).ToArray();
+        columnPages = ProviderColumns.Pages(available, relevant ?? [], pins.Select(Slot).ToArray(), FilterId, paneCount);
         page = Math.Clamp(page, 0, columnPages.Length - 1);
-        int[] ids = Columns();
+        int[] ids = PageIds();
         Previous.IsEnabled = page > 0;
         Next.IsEnabled = page + 1 < columnPages.Length;
         var others = (relevant ?? []).Except(ids).Intersect(available).ToArray();
@@ -88,16 +90,27 @@ public partial class MainWindow
         var provider = id == 0 ? null : sources[id - 1].Provider;
         if (provider != null && FilterId == 0)
         {
-            var button = ActionButton(pin == id ? "Unpin" : "Pin", () =>
+            var button = ActionButton(pins.Contains(provider.Reference) ? "Unpin" : "Pin", () =>
             {
                 NavigationChanged();
-                pin = pin == id ? 0 : id;
+                if (!pins.Remove(provider.Reference)) pins.Add(provider.Reference);
                 page = 0;
                 Redraw();
             });
             button.Padding = new(7, 3, 7, 3);
             DockPanel.SetDock(button, Dock.Right);
             title.Children.Add(button);
+        }
+        if (provider != null && Inspect.IsVisible)
+        {
+            var hide = ActionButton("Hide", () =>
+            {
+                shortlist.Hidden.Add(provider.Reference);
+                RefreshShortlist();
+            });
+            hide.Padding = new(7, 3, 7, 3);
+            hide.ToolTip = "Hide only for this comparison. No decision or exclusion.";
+            DockChild(title, hide, Dock.Right);
         }
         string name = provider == null ? "Current" : $"{id:00}  {ShortName(provider.Origin)}";
         if (provider?.Error != null) name = "Unavailable · " + name;
@@ -106,6 +119,40 @@ public partial class MainWindow
         text.ToolTip = provider?.Origin ?? root;
         title.Children.Add(text);
         return title;
+    }
+
+    private void UpdateHidden()
+    {
+        HiddenMenu.ContextMenu = null;
+        int count = shortlist.Hidden.Count;
+        HiddenMenu.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        HiddenMenu.Content = $"Hidden · {count}  ▾";
+    }
+
+    private void RefreshShortlist()
+    {
+        UpdateHidden();
+        if (Selected != null) ShowPath(Selected, currentPath ?? Selected.Base);
+    }
+
+    private void RestoreMenu(object sender, RoutedEventArgs e)
+    {
+        var menu = new ContextMenu { PlacementTarget = HiddenMenu };
+        void Offer(string title, Action restore)
+        {
+            var item = new MenuItem { Header = title };
+            item.Click += (_, _) => { restore(); RefreshShortlist(); };
+            menu.Items.Add(item);
+        }
+        Offer("Restore all", shortlist.Hidden.Clear);
+        foreach (var key in shortlist.Hidden)
+        {
+            int slot = Slot(key);
+            if (slot > 0) Offer($"Restore {slot:00}  {ShortName(sources[slot - 1].Provider.Origin)}",
+                () => shortlist.Hidden.Remove(key));
+        }
+        HiddenMenu.ContextMenu = menu;
+        menu.IsOpen = true;
     }
 
     private void BeginGrid()

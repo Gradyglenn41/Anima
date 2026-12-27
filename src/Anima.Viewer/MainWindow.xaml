@@ -164,6 +164,7 @@
     <DockPanel Name="Inspect" Visibility="Collapsed">
      <DockPanel DockPanel.Dock="Top" Margin="5,2,5,10">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+       <Button Name="HiddenMenu" Visibility="Collapsed" Click="RestoreMenu" Margin="0,0,10,0" ToolTip="Restore hidden alternatives for this comparison"/>
        <CheckBox Name="ShowDetails" Content="Maps" Click="ShowMapControls" VerticalAlignment="Center" Margin="0,0,12,0"/>
        <TextBlock Text="Linked views" VerticalAlignment="Center" Foreground="{StaticResource Mint}" Margin="0,0,10,0"/>
        <Button Content="−" Click="ZoomOut"/><Button Name="Scale" Content="Fit" Click="Fit"/><Button Content="+" Click="ZoomIn"/>

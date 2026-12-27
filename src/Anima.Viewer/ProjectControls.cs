@@ -82,6 +82,8 @@ public partial class MainWindow
         thumbnails.Clear();
         previous.Clear();
         review.Edited -= MarkDirty;
+        pins.Clear();
+        shortlist.Enter(null);
         relevant = null;
         batchCursor = null;
         review = next;
@@ -139,10 +141,11 @@ public partial class MainWindow
     internal ProjectView CurrentView() => (pendingPosition ?? new ProjectView(
         (string?)Queue.SelectedItem ?? Queues[0], (Categories.SelectedItem as Category)?.Name ?? "All categories",
         Folder.SelectedIndex > 0 ? (string)Folder.SelectedItem : "", Search.Text,
-        ReferenceFor(FilterId), ReferenceFor(pin), page, Selected?.Key, scrollOffset, SizeSlider.Value,
+        ReferenceFor(FilterId), pins.FirstOrDefault(), page, Selected?.Key, scrollOffset, SizeSlider.Value,
         HideSame.IsChecked == true, HideRejected.IsChecked == true, Auto.IsChecked == true,
         Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath)) with {
-            Panes = paneCount, Batch = batchCursor, Columns = relevant?.Select(ReferenceFor).ToArray()
+            Panes = paneCount, ExtraPins = pins.Skip(1).ToArray(),
+            Batch = batchCursor, Columns = relevant?.Select(ReferenceFor).ToArray()
         };
 
     private async void SaveProject(object sender, RoutedEventArgs e) => await Save(false);
@@ -345,7 +348,9 @@ public partial class MainWindow
         PaneCount.SelectedItem = paneCount;
         batchCursor = view.Batch;
         relevant = view.Columns?.Select(Slot).Where(id => id > 0).ToArray();
-        pin = Slot(view.Pin);
+        pins.Clear();
+        if (view.Pin != Guid.Empty) pins.Add(view.Pin);
+        pins.AddRange(view.ExtraPins ?? []);
         page = view.Page;
         Queue.SelectedItem = ReviewFilters.QueueName(view.Queue);
         Search.Text = view.Search;

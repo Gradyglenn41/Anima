@@ -8,6 +8,7 @@ internal record ProjectView(string Queue, string Category, string Folder, string
     Guid Filter, Guid Pin, int Page, string? Focus, double Scroll, double Size,
     bool Collapse, bool HideExcluded, bool Advance, bool Inspect, bool Maps, string? Map)
 {
+    public Guid[]? ExtraPins { get; init; }
     public int Panes { get; init; } = 4;
     public Guid[]? Columns { get; init; }
     public BatchCursor? Batch { get; init; }
@@ -113,6 +114,9 @@ internal record ProjectData(int Version, string Name, string Root, bool Game, Pr
                     s.Origin.StartsWith(folder.Origin + "\\", StringComparison.OrdinalIgnoreCase));
         bool Known(Guid id) => id == Guid.Empty || sources.ContainsKey(id);
         Require(Known(View.Filter) && Known(View.Pin) && View.Page <= Sources.Length);
+        if (View.ExtraPins != null)
+            Require(View.ExtraPins.All(sources.ContainsKey) && !View.ExtraPins.Contains(View.Pin) &&
+                View.ExtraPins.Distinct().Count() == View.ExtraPins.Length);
         if (View.Columns != null)
             Require(View.Columns.All(sources.ContainsKey) && View.Columns.Distinct().Count() == View.Columns.Length);
         if (AddedSources != null)

@@ -99,7 +99,7 @@ public partial class MainWindow
         panel.Children.Add(heading);
         var tiles = new UniformGrid { Rows = 1 };
         panel.Children.Add(tiles);
-        var ids = Columns();
+        var ids = PageIds();
         string baseRoot = root;
         try
         {

@@ -43,7 +43,8 @@ public partial class MainWindow
         {
             var columns = Columns();
             int index = e.Key - Key.D1;
-            if (index < columns.Length) SelectBundle(row, columns[index]);
+            if (index < columns.Length && (!Inspect.IsVisible || Panes.Children.Count == columns.Length))
+                SelectBundle(row, columns[index]);
         }
         else return;
         e.Handled = true;
