@@ -23,7 +23,7 @@ The empty GUID identifies the baseline. A null source represents a decision with
 - A valid open or successful explicit save enables autosave after two seconds of settled edits. Review edits during a background write remain dirty. The project bar shows saving, successful save, unsaved work or a failure.
 - Anima writes a unique sibling temporary file, flushes it, reads it back with strict schema and reference checks and moves it into place. Updates check the existing project digest and use Windows file replacement with one `.anima.json.bak`. A first save has no predecessor. Unchanged writes skip rotation. Orphan `.tmp` files are ignored. Use one editor per project. The digest check detects existing changes but cannot prevent simultaneous replacements.
 - **Recover** opens a chosen backup detached from autosave. Check its contents and save under a fresh name. If a file is corrupt, newer than supported, changed externally or read-only, keep it intact and use another destination. Restore any missing parent directory before saving there.
-- Use an existing local directory outside the game, mods, Overwrite and generated output. The viewer checks known roots, immediate single-file source directories, links and reserved path components such as `Data`, `mods`, `Overwrite`, `output` and `artifacts`. It cannot infer arbitrary external deployment directories. Local absolute paths and a 128 MiB project limit apply. Restore a missing baseline root before opening. Changing the configured base starts a fresh review.
+- Use an existing local directory outside the game, mods, Overwrite and generated output. The viewer checks the whole saved game installation, the game installation supplied at launch, standalone roots, immediate single-file source directories, links and reserved path components such as `Data`, `mods`, `Overwrite`, `output` and `artifacts`. It cannot infer arbitrary external deployment directories. Local absolute paths and a 128 MiB project limit apply. Restore a missing baseline root before opening. Changing the configured base starts a fresh review.
 
 ## Verification and queues
 
@@ -47,6 +47,15 @@ A private WPF harness exercised the viewer in separate processes on a noninterac
 | SSE BSA | A direct archive and a nested duplicate supplied the same set. The unchanged choice verified. Renaming the normal member in a disposable archive invalidated the selected set despite the duplicate. |
 | Recovery | Opening malformed JSON retained the live review. Recover opened a valid predecessor without a write destination. Saving it separately succeeded. |
 | Isolated MO2 | The standard Release host still exited with access violation 0xC0000005. The separate MO2 host opened successfully. Instrumented save and fresh-process reopen verified a virtual loose baseline absent from physical Data. Game, source, profile and Overwrite snapshots matched across viewer execution. MO2 itself rewrote disposable profile metadata. The real plugin list remained unchanged during monitored runs. No game launch was needed. |
+
+## Review corrections in #25
+
+- When a saved game installation differs from the active game location, Open and Recover show both paths before indexing its sources. Declining preserves the current session. Opening a different installation from the one supplied with `--game-root` leaves the game baseline unresolved. Relaunch through the intended profile with the matching root. A matching path alone cannot identify the active MO2 profile.
+- Project writes reject the saved and launch game directories and their descendants before creating temporary files. A sibling project directory remains usable.
+- Locking or unlocking a choice retains applicable in-flight reads. A revised choice is checked again and a cleared choice drops out of the checked count.
+- A saved row can return after its queue fills in. Keep the Inspect map and scroll offset with the matching row. New navigation supersedes a pending restore.
+
+The original Windows trial above predates these corrections. [Windows CI on the correction commit](https://github.com/Gradyglenn41/Anima/actions/runs/52042921310) passed 90 tests, including path comparisons, both protected game trees, lock and unlock during verification, replacement of a pick and a WPF reopen of the Changed sources view with the second row's normal selected. Confirm the interactive root prompt, scroll position and live navigation during a longer verification run in the next isolated Windows trial.
 
 ## Measurements
 

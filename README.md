@@ -36,8 +36,8 @@ Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Ru
 
 ## Save and resume
 
-1. Start with **New** (Ctrl+N), choose a base and add providers. **Save** (Ctrl+S) asks for a private `.anima.json` file. Its filename supplies the project name. Keep it outside game Data, source mods, Overwrite and output trees.
-2. Use **Open** (Ctrl+O) or run `.\artifacts\viewer\Anima.Viewer.exe --project ".\Projects\Roads.anima.json"`. For virtual Data, reopen through the intended MO2 profile. Missing inputs retain their choices. Use **Refresh** or locate them under **Provider**.
+1. Start with **New** (Ctrl+N), choose a base and add providers. **Save** (Ctrl+S) asks for a private `.anima.json` file. Its filename supplies the project name. Keep it outside the entire game installation, source mods, Overwrite and output trees.
+2. Use **Open** (Ctrl+O) or run `.\artifacts\viewer\Anima.Viewer.exe --project ".\Projects\Roads.anima.json"`. For virtual Data, launch with the intended MO2 profile and `--game-root`, then use Open. If the saved game location differs, cancel or explicitly open it for review. A mismatch with the launch root stays unresolved until you relaunch against the intended installation. Missing inputs retain their choices. Use **Refresh** or locate them under **Provider**.
 3. The asterisk marks unsaved work. After a save or successful open, Anima autosaves settled edits. **Save As** (Ctrl+Shift+S) switches to another file. **Recover** opens a previous `.anima.json.bak` as an unsaved copy. Give it a fresh name. Undo and redo stay in the current session.
 4. Check **Changed sources** for stale decisions and **New alternatives** for competing packs, including locked choices. Verification runs in the background. Hash-based queues may need **Scan scope**. See the [project format, limits and Windows results](docs/PHASE_1D1.md).
 

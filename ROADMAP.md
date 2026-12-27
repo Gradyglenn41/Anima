@@ -13,8 +13,8 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1B.2](https://github.com/Gradyglenn41/Anima/issues/4) | Read SSE BSAs selectively and verify which active archive supplies a path. | [Selective reads verified, active winners open](docs/PHASE_1B.md) |
 | [1C](https://github.com/Gradyglenn41/Anima/issues/5) | Compare DDS images side by side in WPF and choose replacements in memory. | [Complete · Windows checks](docs/PHASE_1C.md) |
 | [1C.4](https://github.com/Gradyglenn41/Anima/issues/21) | Review many texture sets at once with linked normals, folder navigation and review queues. | [Complete · results](docs/PHASE_1C4.md) |
-| [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Implemented · Windows results](docs/PHASE_1D1.md) |
-| [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | First usable release |
+| [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Complete · Windows results](docs/PHASE_1D1.md) |
+| [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | Next · four checkpoints in one PR |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Convenience |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
 | [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
@@ -82,6 +82,8 @@ Group by normalized relative directory and stem using known suffixes as hints. K
 
 #### Phase 1D.1
 
+[PR #25](https://github.com/Gradyglenn41/Anima/pull/25) delivered versioned JSON projects. Review corrections protect whole game roots, confirm installation changes, preserve verification through lock edits and retain the focused map when queues repopulate. Keep JSON. The 5,000-set trial saved about 695 KiB in 0.83 s. Measure storage and decoding separately if slow opens recur.
+
 **Resume a private project.** See the [format and Windows trial](docs/PHASE_1D1.md) and [issue #6](https://github.com/Gradyglenn41/Anima/issues/6). The user should be able to save a collection, close the viewer, add another pack later and see only the decisions worth revisiting.
 
 1. **Save and reopen.** Use versioned local JSON. Record stable project-specific provider identifiers, source type and location, mapped paths, parent archive relationships, exact BSA members and baseline context. Keep content hashes separate from identity. Save set membership, chosen maps, per-map exceptions, locks, exclusions, pending defaults and their scope, and deferred decisions. Keep thumbnails and asset bytes out of the project.
@@ -102,7 +104,14 @@ Group by normalized relative directory and stem using known suffixes as hints. K
 
 #### 1D.2 · Approve and build
 
-Preview pending defaults as a contact sheet. Apply provider, category and folder preferences from broadest to most specific. Protect explicit choices, exceptions, locks, exclusions and deferrals. Require an explicit approval of the displayed scope and show counts of skipped or blocked sets. A default alone never approves files. Revalidate each member before copying and keep affected sets pending if a required input fails.
+Build the first usable loose mod in one draft PR for [#6](https://github.com/Gradyglenn41/Anima/issues/6). Retain v1 project compatibility. Before relying on restored choices, exercise the #25 corrections on Windows, including declining a root change and navigating during verification.
+
+| Checkpoint | Deliverable and acceptance |
+| --- | --- |
+| **1D.2A · Batch approval** | Show a contact sheet with affected, protected, skipped and blocked counts. Apply provider, then category, then folder preferences. Protect explicit choices, exceptions, locks, exclusions and deferrals. Approve only the displayed scope, support undo and retain approvals across restart. A default alone authorizes nothing. |
+| **1D.2B · Export preview** | Show each target path, source, map role, fallback, shared dependency and blocker. Follow the selected base for normals unless explicitly overridden. Test missing and incompatible normals plus an optional mask or glow. Recheck fresh membership, exact BSA member, provider identity, baseline and approved hashes before copying. A changed or unavailable required member blocks the whole set pending review. Unknown game baselines stay unresolved under #4. |
+| **1D.2C · Clean build** | Stage approved sets as loose files from original providers in a new isolated folder. Reject unsafe paths, collisions and unowned destinations. Verify every output hash before publishing a build. Keep a private project manifest outside the payload. Preserve the last good build on failure or cancellation. Never edit source mods or auto-enable output. |
+| **1D.2D · Rebuild and rollback** | In isolated MO2 record baseline hashes, enable the output at the intended priority, verify the winners and reopen with it enabled. Check the previous manifest and path hashes before attributing output to this project. When ownership or underlying content is uncertain, disable the test output and recheck. Rebuild from original providers and verify disabling the mod restores the underlying winners. |
 
 | User decision | Expected result on rebuild |
 | --- | --- |
@@ -112,9 +121,7 @@ Preview pending defaults as a contact sheet. Apply provider, category and folder
 | Clear a previous replacement | Omit it from the next clean output so the underlying file can return |
 | Reopen with the previous Anima output enabled | Recognize the existing selection using the project manifest. Do not discard it as a duplicate or use the old output as the only source. |
 
-Preview the planned changes, affected paths, shared dependencies and missing inputs. Distinguish required maps from optional ones. Recheck each approved source before copying. Stop the affected export on changed bytes, missing required maps or unresolved sources. Verify the output against the approved hashes. Build a fresh, removable **loose-file** mod for the selected scope. Store the manifest outside the payload. After enabling it at the intended MO2 priority, verify the selected bytes. Check that disabling it restores the baseline.
-
-**Release check.** Compare three packs on one road, save a choice, reopen with the output enabled, update one source under the same name, then clear and rebuild. The stale file must disappear without losing unrelated decisions.
+**Acceptance trial.** Compare three packs on one road, save a choice and a separate unaffected set, then build. Reopen with output enabled, change one source under the same name and confirm the affected set is blocked. Clear it and rebuild. The stale file must disappear and the unrelated choice must survive. Include a failed copy and verify the prior build remains usable. Keep private evidence local or in an authorized private comparison folder. Packaging and public release are separate decisions.
 
 ### Archive reading and output
 
