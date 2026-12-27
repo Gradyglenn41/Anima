@@ -67,6 +67,8 @@
     <TextBlock Name="Status" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Text="Drop a texture pack here"/>
    </DockPanel>
   </Border>
+  <TextBlock Name="Notice" DockPanel.Dock="Bottom" Margin="20,4" Foreground="#FFBF81"
+             TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
   <Border Name="Filters" DockPanel.Dock="Left" Width="226" Background="#151D28" BorderBrush="{StaticResource Edge}" BorderThickness="0,0,1,0" Padding="12,10,5,10">
    <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Name="Sidebar" Margin="0,0,14,0">

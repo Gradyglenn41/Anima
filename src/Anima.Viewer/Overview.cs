@@ -63,6 +63,15 @@ public partial class MainWindow
         if (Inspect.IsVisible && Selected != null) ShowPath(Selected, currentPath ?? Selected.Base);
     }
 
+    // Bind even empty slots to the heading order before yielding to the dispatcher.
+    internal static UniformGrid ReserveColumns(int[] ids)
+    {
+        var tiles = new UniformGrid { Rows = 1, Columns = ids.Length };
+        foreach (int id in ids)
+            tiles.Children.Add(new DockPanel { Tag = id, Margin = new(5, 0, 5, 5), Background = ColorOf("#0C1119") });
+        return tiles;
+    }
+
     private async void Populate(Grid grid)
     {
         ResetGrid(grid);
@@ -85,20 +94,19 @@ public partial class MainWindow
         heading.Children.Add(folder);
         DockPanel.SetDock(heading, Dock.Top);
         panel.Children.Add(heading);
-        var tiles = new UniformGrid { Rows = 1 };
-        panel.Children.Add(tiles);
         var ids = PageIds();
+        var tiles = ReserveColumns(ids);
+        panel.Children.Add(tiles);
         string baseRoot = root;
         try
         {
             // Coalesce rows recycled during a fast wheel or scrollbar jump.
             await Task.Delay(35, token);
             List<(int Id, Bundle Data)> shown = [];
-            foreach (int id in ids)
+            foreach (DockPanel area in tiles.Children)
             {
                 token.ThrowIfCancellationRequested();
-                var area = new DockPanel { Margin = new(5, 0, 5, 5), Background = ColorOf("#0C1119") };
-                tiles.Children.Add(area);
+                int id = (int)area.Tag;
                 if (id != 0 && !row.Sources.ContainsKey(id))
                 {
                     area.Children.Add(Center("—    No provider"));

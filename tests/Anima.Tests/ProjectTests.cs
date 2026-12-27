@@ -284,6 +284,15 @@ public sealed class ProjectTests : IDisposable
                         Assert.True(window.Inspect.IsVisible);
                         Assert.Equal(view.Map, window.PathLabel.Text);
                         Assert.Equal(view.Map, window.CurrentView().Map);
+                        window.Height = 680;
+                        window.UpdateLayout();
+                        Assert.False(window.ProjectBar.IsVisible);
+                        Assert.True(window.Notice.IsVisible);
+                        Assert.Contains("2 changed or unavailable", window.Notice.Text);
+                        window.Height = 930;
+                        window.UpdateLayout();
+                        Assert.False(window.Notice.IsVisible);
+                        Assert.True(window.Verification.IsVisible);
                         Assert.False(File.Exists(FileName + ".bak"));
                     }
                     catch (Exception ex) { failure = ex; }

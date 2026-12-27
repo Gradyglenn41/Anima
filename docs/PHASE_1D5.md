@@ -20,7 +20,7 @@ The same provider order drives headers, previews and keys 1–6. Pins follow pro
 
 **Now.** The viewer verifies the original bytes and extracts one suitable existing level for recognized block-compressed DDS files. A temporary single-level header describes that level to Pfim. The source, archive member and original SHA-256 remain authoritative. Supported layouts include DXT1/3/5 and recognized BC4/5 and DX10 BC formats, subject to decoder support. Unreadable input gets a warning. The preview capture ceiling remains 128 MiB.
 
-- Fit targets follow the shorter pane dimension in physical pixels, rounded up to a power of two. Two panes allow up to 4K at fit and 8K on zoom. Larger grids allow up to 2K and 4K respectively. Actual size depends on the asset. Linked pan and zoom persist through map changes. Inspect labels native, mip and scaled images.
+- Each DDS uses its own aspect ratio. Fit uses the smaller of the width and height scale factors, applied to the texture’s long edge. The viewer estimates space before layout, then uses the arranged image surface, display DPI and linked zoom. It rounds demand up to a power of two. Two panes allow up to 4K at fit and 8K on zoom. Larger grids allow up to 2K and 4K respectively. Actual size depends on the asset. Linked pan and zoom persist through map changes. Inspect labels native, mip and scaled images.
 - Resizing and zoom wait 180 ms for input to settle. Existing detail stays visible during refinement. A new request cancels obsolete work and discards stale results. An active synchronous Pfim decode must finish before the next decode can begin.
 - One capture and decode runs at a time across Inspect, Overview and batch review. Reduced bitmaps own their pixels. Overview and batch request 256 px and retain at most 216 px per thumbnail. The existing 128-entry thumbnail limit is unchanged. No forced collection, decoder dependency, renderer or persistent cache was added.
 - Retained image dimensions are bounded. Two 8K 32-bit surfaces alone can occupy 512 MiB, or six 4K surfaces 384 MiB. These figures exclude framework copies, the previous view during replacement and transient buffers. They are not process memory ceilings.
@@ -66,9 +66,34 @@ Five generated 8K BC1 alternatives with an unresolved Current peaked at 466 MiB 
 - Replayed the three merged batch corrections with 19 synthetic proposals. Undo and redo stopped at the dialog boundary. A manual jump to cards 7–12 continued to 13–18. Adding a set during retry closed the stale dialog with its hold intact. Reopening and retrying returned only the repaired card, then wrapped to skipped work. A transient message was overwritten by verification during the trial. A dedicated sidebar notice survived the repeat. Two comparison panes still allowed six approval cards.
 - Reopened JSON v1 and independently checked the loose payload against saved choices, manifest paths, original hashes and exact members. Four landscape files totaled 9,088,324 bytes, with a Cathedral normal overriding the Tomato set. Two selectively read SSE BSA members totaled 350,106 bytes. Three files including a glow companion above the preview cap totaled 134,349,184 bytes. All nine files matched.
 - On a disposable copy, unlocking and clearing the choice and rebuilding empty removed all four prior outputs. The standalone baseline still matched both original loose hashes and the two original absences.
-- Release build, 135 tests and both Windows viewer publishes passed. Repository checks cover tracked paths and local documentation links.
-- **Isolated MO2 runtime remains unverified for this revision.** A concurrent live game and manager session prevented a safe launch. No attempt was made to close or control that session. Offline checks verified the lab's 355 baseline hashes, a disabled 73-file prior payload against the manifest and providers, and empty Overwrite. Those checks do not prove virtual winners. The [previous enabled and disabled trial](PHASE_1D4.md) exercised the earlier build.
+- Release build, 142 tests and both Windows viewer publishes passed after owner review. Repository checks cover tracked paths and local documentation links.
+
+## Owner review corrections
+
+- **Overview.** Reserve every provider slot in heading order before the first asynchronous wait. On a six-column landscape row, pausing decode for 850 ms left two or three thumbnails visible. Every column center stayed fixed through completion. Key 2 chose the second column during the pause. WPF hit testing at the third button’s center and raising its Click event selected the third provider during the pause. Key 6 selected the last provider after completion. A separate native mouse-message trial on the private desktop did not activate the button. Physical mouse input remains unverified.
+- **Feedback.** A wrapping notice shows failed choices independently of the normal footer. It also carries availability and verification warnings when the project strip is hidden. Changed bytes, a disappearing file, a missing column and a disconnected provider produced visible feedback. The compact WPF regression reopened two changed choices and checked that the warning returned to the project strip on resize.
+- **Rectangular textures.** At 200% display scaling a four-pane image surface measured about 1870 × 631 physical pixels. Synthetic BC1 files with a 4096-pixel long edge gave the following results. All six reads matched the original SHA-256 values. The earlier navigation and memory measurements above predate this sizing correction.
+
+| Original DDS | Fit | 2× zoom |
+| --- | --- | --- |
+| 4096 × 1024 | 2048 × 512 | 4096 × 1024 |
+| 4096 × 4096 | 1024 × 1024 | 2048 × 2048 |
+| 1024 × 4096 | 256 × 1024 | 512 × 2048 |
+
+### Isolated MO2 verification
+
+After the concurrent session ended, the published compatibility executable opened in the isolated lab. The instrumented host used a byte-identical compatibility viewer DLL to check virtual Data and selections. The lab used Northern Roads and excluded Blended Roads assets and plugin.
+
+| Existing loose output | Matched original | Matched replacement | Unexpected |
+| --- | ---: | ---: | ---: |
+| Disabled before | 355 | 0 | 0 |
+| Enabled | 282 | 73 | 0 |
+| Disabled after | 355 | 0 | 0 |
+
+The existing 73 files matched the private manifest. In a five-pane normal comparison with prior output enabled, both key 1 and the Current map action showed the instruction to disable output and refresh. The kept base and explicit normal exception stayed intact. After rollback, clearing the disposable choice and pressing the labeled key 3 selected Northern Roads with its own normal. Undo restored the saved exception.
+
+The lab finished with output disabled and Overwrite empty. Snapshots around the instrumented viewer showed no changes to monitored inputs. MO2 refreshed its own disposable profile files at session boundaries. The monitored external plugin list stayed unchanged. The trial covered virtual loose winners only.
 
 ## Owner review
 
-Review the mixed grid, shortcut assignments, fallback cost and native zoom delay. Repeat the isolated MO2 launch with the published viewer, check output-enabled winners and restore the original winners with output disabled before moving to [1E](https://github.com/Gradyglenn41/Anima/issues/7). Keep [game archive priority](https://github.com/Gradyglenn41/Anima/issues/4) unresolved and output loose. No import, packing, game launch, deployment or renderer work is part of this change.
+Review the delayed row, compact warnings, rectangular detail and native zoom cost. Leave [1E](https://github.com/Gradyglenn41/Anima/issues/7) deferred. Keep [game archive priority](https://github.com/Gradyglenn41/Anima/issues/4) unresolved and output loose. No import, packing, game launch, deployment or renderer work is part of this change.

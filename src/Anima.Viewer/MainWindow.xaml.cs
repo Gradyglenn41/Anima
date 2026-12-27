@@ -25,7 +25,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? previewJob;
     private readonly System.Windows.Threading.DispatcherTimer detailTimer = new()
         { Interval = TimeSpan.FromMilliseconds(180) };
-    private int displayedTarget;
+    private Size surface;
 
     public MainWindow()
     {
@@ -33,12 +33,12 @@ public partial class MainWindow : Window
         PaneCount.ItemsSource = Enumerable.Range(2, 5);
         PaneCount.SelectedItem = paneCount;
         SizeChanged += (_, _) => LayoutChrome();
-        Panes.SizeChanged += (_, _) => QueueDetail();
+        DpiChanged += (_, _) => QueueDetail();
         detailTimer.Tick += (_, _) =>
         {
             detailTimer.Stop();
             if (Selected != null && currentPath != null && !choosing && Inspect.IsVisible &&
-                visiblePreviews.Count != 0 && PreviewTarget() != displayedTarget)
+                visiblePreviews.Any(p => p.NeedsDetail(PreviewBounds())))
                 LoadPath(Selected, currentPath, true);
         };
         Queue.ItemsSource = Queues;
@@ -511,6 +511,7 @@ public partial class MainWindow : Window
 
     private void ClearPreview()
     {
+        SelectionNotice("");
         revision++;
         previewJob?.Cancel();
         detailTimer.Stop();
@@ -559,12 +560,13 @@ public partial class MainWindow : Window
         if (currentPath != null) detailTimer.Start();
     }
 
-    private int PreviewTarget()
+    private PreviewArea PreviewBounds()
     {
         var dpi = VisualTreeHelper.GetDpi(Panes);
-        double width = Panes.ActualWidth / Panes.Columns * dpi.DpiScaleX;
-        double height = Math.Max(1, Panes.ActualHeight / Panes.Rows - 108) * dpi.DpiScaleY;
-        return DdsPreview.Target(Math.Min(width, height) * zoom, Columns().Length, zoom > 1);
+        // First pass before the cards exist. Their arranged image grids refine this estimate.
+        double width = surface.Width > 0 ? surface.Width : Panes.ActualWidth / Panes.Columns;
+        double height = surface.Height > 0 ? surface.Height : Math.Max(1, Panes.ActualHeight / Panes.Rows - 108);
+        return new(width * dpi.DpiScaleX, height * dpi.DpiScaleY, zoom, Columns().Length);
     }
 
     private void ShowPath(TextureSet row, string path) => LoadPath(row, path, false);
@@ -586,6 +588,7 @@ public partial class MainWindow : Window
             ShowMaps(row);
             if (!linked) { zoom = 1; offset = default; }
             TransformImages();
+            surface = default;
             BeginGrid();
         }
         using var job = new CancellationTokenSource();
@@ -598,7 +601,7 @@ public partial class MainWindow : Window
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
             token.ThrowIfCancellationRequested();
             var ids = Columns();
-            int target = PreviewTarget();
+            var area = PreviewBounds();
             string baseRoot = root!;
             List<Preview> next = [];
             foreach (int id in ids)
@@ -617,15 +620,15 @@ public partial class MainWindow : Window
                     token.ThrowIfCancellationRequested();
                     Accept(row, result);
                     var prior = detail ? visiblePreviews[next.Count] : null;
-                    if (prior?.Image is { } image && prior.Provider.Id == id &&
+                    if (prior?.Image != null && prior.Provider.Id == id &&
                         prior.Sample.Sha256 == result.Hash(path) &&
-                        Math.Max(image.PixelWidth, image.PixelHeight) == Math.Min(target, prior.OriginalEdge))
+                        !prior.NeedsDetail(area))
                     {
                         next.Add(prior);
                         continue;
                     }
                     var preview = await Task.Run(() => Preview.Load(path, baseRoot, source,
-                        result.Maps.GetValueOrDefault(path)?.Size, target, token), token);
+                        result.Maps.GetValueOrDefault(path)?.Size, token: token, area: area), token);
                     token.ThrowIfCancellationRequested();
                     if (preview.Sample.Sha256 != result.Hash(path)) row.Changed = true;
                     next.Add(preview);
@@ -635,13 +638,12 @@ public partial class MainWindow : Window
             token.ThrowIfCancellationRequested();
             visiblePreviews.Clear();
             visiblePreviews.AddRange(next);
-            displayedTarget = target;
             RenderCards();
-            if (PreviewTarget() != target) QueueDetail();
+            if (PreviewBounds() != area) QueueDetail();
             ScheduleStats();
         }
         catch (OperationCanceledException) when (job.IsCancellationRequested) { }
-        catch (Exception) { if (!job.IsCancellationRequested) Status.Text = "Preview failed · refresh to retry"; }
+        catch (Exception) { if (!job.IsCancellationRequested) SelectionNotice("Preview failed · refresh to retry"); }
         finally { if (previewJob == job) previewJob = null; }
     }
 
@@ -678,6 +680,8 @@ public partial class MainWindow : Window
         if (p.Image != null)
         {
             var image = new Image { Source = p.Image, Stretch = Stretch.Uniform, RenderTransformOrigin = new(.5, .5) };
+            if (images.Count == 0)
+                area.SizeChanged += (_, e) => { surface = e.NewSize; QueueDetail(); };
             images.Add(image);
             area.Children.Add(image);
             area.Cursor = Cursors.Hand;

@@ -9,18 +9,21 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
 {
     // One capture and decode across Overview, Inspect and batch review.
     private static readonly SemaphoreSlim Decoder = new(1);
-    public int OriginalEdge { get; init; }
+    private int width, height, decodedTarget;
+
+    public bool NeedsDetail(PreviewArea area) => Image != null &&
+        Math.Min(area.Target(width, height), Math.Max(width, height)) != decodedTarget;
 
     public static Preview Load(string path, string root, TextureSource? source, long? expectedSize = null,
-        int target = 8192, CancellationToken token = default)
+        int target = 8192, CancellationToken token = default, PreviewArea? area = null)
     {
         Decoder.Wait(token);
-        try { return Read(path, root, source, expectedSize, target, token); }
+        try { return Read(path, root, source, expectedSize, target, token, area); }
         finally { Decoder.Release(); }
     }
 
     private static Preview Read(string path, string root, TextureSource? source, long? expectedSize,
-        int target, CancellationToken token)
+        int target, CancellationToken token, PreviewArea? area)
     {
         var provider = source?.Provider ?? new Provider(0, root, "baseline");
         byte[]? data = null;
@@ -66,6 +69,8 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
                 (data.Length < 148 || BitConverter.ToUInt32(data, 132) != 3 ||
                  (BitConverter.ToUInt32(data, 136) & 4) != 0 || BitConverter.ToUInt32(data, 140) != 1))
                 return new(provider, sample, null, "Expected one 2D texture");
+            int w = (int)header.Width, h = (int)header.Height;
+            if (area.HasValue) target = area.Value.Target(w, h);
             var level = DdsPreview.Level(data, target, out int mip);
             using var dds = Dds.Create(level, new PfimConfig());
             var format = dds.Format switch
@@ -84,7 +89,7 @@ internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, s
             detail += $"{output.PixelWidth} × {output.PixelHeight}";
             if (output != image || mip > 0) detail += $" of {header.Width} × {header.Height}";
             return new(provider, sample, output, $"{detail}   ·   {encoding}")
-                { OriginalEdge = (int)Math.Max(header.Width, header.Height) };
+                { width = w, height = h, decodedTarget = Math.Min(target, Math.Max(w, h)) };
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

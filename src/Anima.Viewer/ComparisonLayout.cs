@@ -78,6 +78,35 @@ public partial class MainWindow
             ? Visibility.Collapsed : Visibility.Visible;
         Filters.Visibility = fullscreen || inspect && ActualWidth < 1280 ? Visibility.Collapsed : Visibility.Visible;
         Footer.Visibility = fullscreen || inspect && ActualHeight < 730 ? Visibility.Collapsed : Visibility.Visible;
+        UpdateNotice();
+    }
+
+    private string failure = "";
+    private bool verificationWarning;
+
+    private void SelectionNotice(string message)
+    {
+        failure = message;
+        UpdateNotice();
+    }
+
+    private void ReportVerification(string message, bool warning = false)
+    {
+        Verification.Text = message;
+        verificationWarning = warning;
+        UpdateNotice();
+    }
+
+    private void UpdateNotice()
+    {
+        bool compact = ProjectBar.Visibility == Visibility.Collapsed;
+        List<string> messages = [];
+        if (failure.Length > 0) messages.Add(failure);
+        if (compact && sources.Any(s => s.Provider.Error != null))
+            messages.Add("Provider unavailable · refresh to retry");
+        if (compact && verificationWarning) messages.Add(Verification.Text);
+        Notice.Text = string.Join("   ·   ", messages);
+        Notice.Visibility = messages.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateHeaders()

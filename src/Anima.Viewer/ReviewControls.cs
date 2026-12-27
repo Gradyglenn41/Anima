@@ -91,17 +91,22 @@ public partial class MainWindow
 
     private async void SelectBundle(TextureSet row, int id, string? path = null, Preview? map = null)
     {
-        if (choosing || indexing || root == null || review.Get(row.Key)?.Locked == true) return;
-        if (scan != null) { Status.Text = "Wait for the scan or cancel it before selecting"; return; }
-        if (id != 0 && !row.Sources.ContainsKey(id)) { Status.Text = "No provider in this column"; return; }
+        if (choosing || indexing || root == null) return;
+        if (review.Get(row.Key)?.Locked == true) { SelectionNotice("Unlock this set before choosing"); return; }
+        if (scan != null) { SelectionNotice("Wait for the scan or cancel it before selecting"); return; }
+        if (id != 0 && !row.Sources.ContainsKey(id)) { SelectionNotice("No provider in this column"); return; }
         Files.SelectedItem = row;
         if (!row.Results.TryGetValue(id, out var seen) || !row.Results.TryGetValue(0, out var before))
         {
-            Status.Text = "Wait for the preview before choosing";
+            SelectionNotice("Wait for the preview before choosing");
             return;
         }
-        if (review.Excluded(row.Key, seen.Source)) return;
-        if (path == null ? !seen.Included.Any() : map?.Image == null || currentPath != path) return;
+        if (review.Excluded(row.Key, seen.Source)) { SelectionNotice("Restore the excluded provider before choosing"); return; }
+        if (path == null ? !seen.Included.Any() : map?.Image == null || currentPath != path)
+        {
+            SelectionNotice("Unavailable · refresh or choose a readable provider");
+            return;
+        }
         var prior = review.Get(row.Key);
         choosing = true;
         int ticket = revision;
@@ -114,13 +119,13 @@ public partial class MainWindow
             {
                 row.Changed = true;
                 Changed(row);
-                Status.Text = "Source changed since preview · refresh and review";
+                SelectionNotice("Source changed since preview · refresh and review");
                 return;
             }
             var (current, pick) = checkedPair.Value;
             if (id == 0 && row.MasksCurrent(current, path))
             {
-                Status.Text = "Choice unchanged · disable previous output and refresh before choosing Current";
+                SelectionNotice("Choice unchanged · disable previous output and refresh before choosing Current");
                 return;
             }
             if (path != null)
@@ -133,7 +138,7 @@ public partial class MainWindow
             if (pick.PreviewPath == null || pick.Hash(pick.PreviewPath) is not string hash ||
                 !thumbnails.ContainsKey(hash) && !visiblePreviews.Any(p => p.Image != null && p.Sample.Sha256 == hash))
             {
-                Status.Text = "Open a readable preview before choosing";
+                SelectionNotice("Open a readable preview before choosing");
                 return;
             }
             review.Pick(row.Key, pick, current, generation);
@@ -141,12 +146,13 @@ public partial class MainWindow
             previous.Remove(row.Key);
             Changed(row, advance: true);
         }
-        catch (Exception) { Status.Text = "Could not verify selection · refresh"; }
+        catch (Exception) { SelectionNotice("Could not verify selection · refresh"); }
         finally { choosing = false; }
     }
 
     private void Changed(TextureSet row, bool advance = false)
     {
+        SelectionNotice("");
         if (advance && Auto.IsChecked == true && Selected == row)
         {
             int index = Files.SelectedIndex;

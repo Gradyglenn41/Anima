@@ -76,7 +76,7 @@ public partial class MainWindow
     {
         autosave.Stop();
         verification?.Cancel();
-        Verification.Text = "";
+        ReportVerification("");
         StopScan();
         ClearPreview();
         thumbnails.Clear();
@@ -411,13 +411,13 @@ public partial class MainWindow
         foreach (var pair in work) pair.Row.Checking = true;
         UpdateDecision();
         int count = 0;
-        Verification.Text = "";
+        ReportVerification("");
         try
         {
             IProgress<int> progress = new Progress<int>(number =>
             {
                 if (verification == job && !job.IsCancellationRequested)
-                    Verification.Text = $"Revalidating sources · choice {number:N0} / {work.Length:N0}";
+                    ReportVerification($"Revalidating sources · choice {number:N0} / {work.Length:N0}");
             });
             var pending = new Queue<(TextureSet Row, Decision? Pick)>(work);
             while (pending.Count > 0)
@@ -441,14 +441,15 @@ public partial class MainWindow
                 ScheduleStats();
             }
             if (work.Length == 0) return;
-            Verification.Text = $"Checked {count:N0}   ·   {work.Count(p => Stale(p.Row)):N0} changed or unavailable";
+            int changed = work.Count(p => Stale(p.Row));
+            ReportVerification($"Checked {count:N0}   ·   {changed:N0} changed or unavailable", changed > 0);
             if (Queue.SelectedIndex is 0 or 3 or 8 or 11 or 12 or 13) RefreshQueue();
             else { UpdateCounts(); RefreshStats(Files.Items.Count); UpdateDecision(); }
             foreach (var grid in realized.Where(g => g.DataContext is TextureSet row && review.Get(row.Key) != null).ToArray())
                 Populate(grid);
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { Verification.Text = "Verification interrupted · refresh to retry"; }
+        catch (Exception) { ReportVerification("Verification interrupted · refresh to retry", true); }
         finally { if (verification == job) verification = null; }
     }
 }

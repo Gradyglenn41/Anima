@@ -52,6 +52,48 @@ public class ComparisonLayoutTests
     }
 
     [Fact]
+    public void PartialRowKeepsEveryHeadingInPlace()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                int[] ids = [0, 5, 3, 7, 1, 8];
+                var tiles = MainWindow.ReserveColumns(ids);
+                Assert.Equal(ids.Length, tiles.Children.Count);
+                var cells = tiles.Children.Cast<System.Windows.Controls.DockPanel>().ToArray();
+                foreach (int index in new[] { 0, 3, 5 })
+                {
+                    cells[index].Children.Add(new System.Windows.Controls.Image());
+                    tiles.Measure(new(1200, 200));
+                    tiles.Arrange(new(0, 0, 1200, 200));
+                    for (int i = 0; i < ids.Length; i++)
+                    {
+                        Assert.Equal(ids[i], cells[i].Tag);
+                        Assert.Equal(200 * i + 100, cells[i].TranslatePoint(new(cells[i].ActualWidth / 2, 0), tiles).X);
+                    }
+                }
+            }
+            catch (Exception ex) { failure = ex; }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(10)));
+        Assert.Null(failure);
+    }
+
+    [Theory]
+    [InlineData(1600, 480, 4096, 4096, 1, 512)]
+    [InlineData(1600, 480, 4096, 1024, 1, 2048)]
+    [InlineData(480, 1600, 1024, 4096, 1, 2048)]
+    [InlineData(480, 1600, 4096, 1024, 1, 512)]
+    [InlineData(800, 240, 4096, 1024, 2, 2048)]
+    [InlineData(1600, 480, 8192, 2048, 8, 4096)]
+    public void UniformFitUsesBothDeviceDimensions(int x, int y, int width, int height, double zoom, int expected) =>
+        Assert.Equal(expected, new PreviewArea(x, y, zoom, 6).Target(width, height));
+
+    [Fact]
     public void MipIsPreviewOnlyAndTruncationCannotSupplyPixels()
     {
         // An 8x8 BC1 top level followed by one 4x4 block with a red endpoint.

@@ -4,6 +4,16 @@ using System.Windows.Media.Imaging;
 
 namespace Anima.Viewer;
 
+// Pixel bounds of one image surface, before the linked zoom transform.
+internal readonly record struct PreviewArea(double Width, double Height, double Zoom, int Panes)
+{
+    public int Target(int width, int height)
+    {
+        double fit = Math.Min(Width / width, Height / height);
+        return DdsPreview.Target(Math.Max(width, height) * fit * Zoom, Panes, Zoom > 1);
+    }
+}
+
 internal static class DdsPreview
 {
     // Keep the original DDS and its hash untouched. Pfim decodes one existing
