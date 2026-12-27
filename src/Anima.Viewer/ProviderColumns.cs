@@ -38,14 +38,44 @@ internal static class ProviderColumns
             .Concat(Best(coverage)).Distinct().ToArray();
     }
 
-    public static int[][] Pages(int[] available, int[] relevant, int pin, int filter)
+    public static (int Columns, int Rows) Grid(int count) => count switch
+    {
+        <= 3 => (Math.Max(1, count), 1),
+        4 => (2, 2),
+        _ => (3, 2)
+    };
+
+    public static int[][] Pages(int[] available, int[] relevant, int pin, int filter, int panes = 4) =>
+        Pages(available, relevant, pin == 0 ? [] : [pin], filter, panes);
+
+    public static int[][] Pages(int[] available, int[] relevant, int[] pins, int filter, int panes)
     {
         if (filter != 0) return [[0, filter]];
-        int count = pin == 0 ? 3 : 2;
-        var remaining = available.Where(id => id != pin).ToHashSet();
-        var preferred = relevant.Where(remaining.Remove).ToArray();
+        if (panes is < 2 or > 6) throw new ArgumentOutOfRangeException(nameof(panes));
+        var remaining = available.ToHashSet();
+        var pinned = pins.Where(remaining.Contains).Distinct().ToArray();
+        // Reserve a rotating slot even when a smaller layout cannot fit every pin.
+        int[] prefix = [0, .. pinned.Take(panes - 2)];
+        remaining.ExceptWith(prefix);
+        int count = panes - prefix.Length;
+        var preferred = pinned.Concat(relevant).Where(remaining.Remove).ToArray();
         var pages = preferred.Chunk(count).Concat(available.Where(remaining.Contains).Chunk(count));
-        int[] prefix = pin == 0 ? [0] : [0, pin];
         return pages.Select(page => prefix.Concat(page).ToArray()).DefaultIfEmpty(prefix).ToArray();
     }
+}
+
+// A visual filter for one Inspect visit. No reference to Review or the project.
+internal sealed class Shortlist
+{
+    private string? key;
+    public HashSet<Guid> Hidden { get; } = [];
+
+    public void Enter(string? next)
+    {
+        if (key != next) Hidden.Clear();
+        key = next;
+    }
+
+    public int[] Visible(int[] page, Func<int, Guid> reference) =>
+        Hidden.Count == 0 ? page : page.Where(i => i == 0 || !Hidden.Contains(reference(i))).ToArray();
 }

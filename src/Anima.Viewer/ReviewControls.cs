@@ -21,6 +21,12 @@ public partial class MainWindow
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F11 || fullscreen && e.Key == Key.Escape)
+        {
+            if (!e.IsRepeat) Fullscreen(!fullscreen);
+            e.Handled = true;
+            return;
+        }
         if (ProjectShortcut(e)) return;
         if (indexing || choosing || Keyboard.FocusedElement is TextBox or ComboBox || e.IsRepeat && e.Key is not (Key.Up or Key.Down)) return;
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Z or Key.Y)
@@ -33,11 +39,12 @@ public partial class MainWindow
             Files.SelectedIndex = Math.Clamp(Files.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, Files.Items.Count - 1);
             Files.ScrollIntoView(Selected);
         }
-        else if (e.Key is >= Key.D1 and <= Key.D4)
+        else if (e.Key is >= Key.D1 and <= Key.D6)
         {
             var columns = Columns();
             int index = e.Key - Key.D1;
-            if (index < columns.Length) SelectBundle(row, columns[index]);
+            if (index < columns.Length && (!Inspect.IsVisible || Panes.Children.Count == columns.Length))
+                SelectBundle(row, columns[index]);
         }
         else return;
         e.Handled = true;
@@ -84,17 +91,22 @@ public partial class MainWindow
 
     private async void SelectBundle(TextureSet row, int id, string? path = null, Preview? map = null)
     {
-        if (choosing || indexing || root == null || review.Get(row.Key)?.Locked == true) return;
-        if (scan != null) { Status.Text = "Wait for the scan or cancel it before selecting"; return; }
-        if (id != 0 && !row.Sources.ContainsKey(id)) { Status.Text = "No provider in this column"; return; }
+        if (choosing || indexing || root == null) return;
+        if (review.Get(row.Key)?.Locked == true) { SelectionNotice("Unlock this set before choosing"); return; }
+        if (scan != null) { SelectionNotice("Wait for the scan or cancel it before selecting"); return; }
+        if (id != 0 && !row.Sources.ContainsKey(id)) { SelectionNotice("No provider in this column"); return; }
         Files.SelectedItem = row;
         if (!row.Results.TryGetValue(id, out var seen) || !row.Results.TryGetValue(0, out var before))
         {
-            Status.Text = "Wait for the preview before choosing";
+            SelectionNotice("Wait for the preview before choosing");
             return;
         }
-        if (review.Excluded(row.Key, seen.Source)) return;
-        if (path == null ? !seen.Included.Any() : map?.Image == null || currentPath != path) return;
+        if (review.Excluded(row.Key, seen.Source)) { SelectionNotice("Restore the excluded provider before choosing"); return; }
+        if (path == null ? !seen.Included.Any() : map?.Image == null || currentPath != path)
+        {
+            SelectionNotice("Unavailable · refresh or choose a readable provider");
+            return;
+        }
         var prior = review.Get(row.Key);
         choosing = true;
         int ticket = revision;
@@ -107,13 +119,13 @@ public partial class MainWindow
             {
                 row.Changed = true;
                 Changed(row);
-                Status.Text = "Source changed since preview · refresh and review";
+                SelectionNotice("Source changed since preview · refresh and review");
                 return;
             }
             var (current, pick) = checkedPair.Value;
             if (id == 0 && row.MasksCurrent(current, path))
             {
-                Status.Text = "Choice unchanged · disable previous output and refresh before choosing Current";
+                SelectionNotice("Choice unchanged · disable previous output and refresh before choosing Current");
                 return;
             }
             if (path != null)
@@ -126,7 +138,7 @@ public partial class MainWindow
             if (pick.PreviewPath == null || pick.Hash(pick.PreviewPath) is not string hash ||
                 !thumbnails.ContainsKey(hash) && !visiblePreviews.Any(p => p.Image != null && p.Sample.Sha256 == hash))
             {
-                Status.Text = "Open a readable preview before choosing";
+                SelectionNotice("Open a readable preview before choosing");
                 return;
             }
             review.Pick(row.Key, pick, current, generation);
@@ -134,12 +146,13 @@ public partial class MainWindow
             previous.Remove(row.Key);
             Changed(row, advance: true);
         }
-        catch (Exception) { Status.Text = "Could not verify selection · refresh"; }
+        catch (Exception) { SelectionNotice("Could not verify selection · refresh"); }
         finally { choosing = false; }
     }
 
     private void Changed(TextureSet row, bool advance = false)
     {
+        SelectionNotice("");
         if (advance && Auto.IsChecked == true && Selected == row)
         {
             int index = Files.SelectedIndex;
@@ -220,22 +233,23 @@ public partial class MainWindow
         ShowMaps(row);
         Panes.Children.Clear();
         images.Clear();
+        BeginGrid();
         var shown = new List<Bundle>();
         foreach (var preview in visiblePreviews)
         {
             if (!row.Results.TryGetValue(preview.Provider.Id, out var data))
             {
-                Panes.Children.Add(Center("No provider for this set"));
+                Placeholder(preview.Provider.Id, "No provider for this set");
                 continue;
             }
             if (HideRejected.IsChecked == true && review.Excluded(row.Key, data.Source))
             {
-                Panes.Children.Add(Center("Excluded"));
+                Placeholder(preview.Provider.Id, "Excluded");
                 continue;
             }
             if (HideSame.IsChecked == true && shown.Any(data.Duplicate))
             {
-                Panes.Children.Add(Center("Duplicate · expand in sidebar"));
+                Placeholder(preview.Provider.Id, "Duplicate · expand in sidebar");
                 continue;
             }
             shown.Add(data);
@@ -255,12 +269,12 @@ public partial class MainWindow
         var data = row.Results[id];
         bool excluded = review.Excluded(row.Key, provider);
         bool unlocked = review.Get(row.Key)?.Locked != true;
-        var controls = new StackPanel { Margin = new(10, 0, 10, 10) };
+        var controls = new StackPanel { Margin = new(8, 0, 8, 6) };
         string note = data.Warning ?? (row.NormalDiffers(data) ? "Normal differs" : $"{data.Maps.Count} maps verified");
         var status = Label(note, data.Warning == null ? "#75E3C2" : "#FFC184");
         status.ToolTip = Describe(row, data);
         controls.Children.Add(status);
-        var buttons = new WrapPanel { Margin = new(0, 7, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 3, 0, 0) };
         var select = ActionButton(id == 0 ? "Keep set" : "Select set", () => SelectBundle(row, id),
             unlocked && !excluded && data.Included.Any());
         if (review.Get(row.Key) is { Pending: false } d && d.Source?.Identity == provider.Identity) select.Style = (Style)FindResource("Primary");
@@ -281,7 +295,9 @@ public partial class MainWindow
             }, unlocked && review.Get(row.Key)?.Source?.Identity != provider.Identity));
             buttons.Children.Add(ActionButton("Defaults…", () => Defaults(row.Sources[id], row.Key)));
         }
-        controls.Children.Add(buttons);
+        foreach (Button button in buttons.Children) button.Padding = new(6, 4, 6, 4);
+        controls.Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Left, Child = buttons });
         return controls;
     }
 

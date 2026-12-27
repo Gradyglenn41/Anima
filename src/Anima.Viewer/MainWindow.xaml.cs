@@ -22,10 +22,25 @@ public partial class MainWindow : Window
     private int revision;
     private bool indexing;
     private readonly SemaphoreSlim loader = new(1);
+    private CancellationTokenSource? previewJob;
+    private readonly System.Windows.Threading.DispatcherTimer detailTimer = new()
+        { Interval = TimeSpan.FromMilliseconds(180) };
+    private Size surface;
 
     public MainWindow()
     {
         InitializeComponent();
+        PaneCount.ItemsSource = Enumerable.Range(2, 5);
+        PaneCount.SelectedItem = paneCount;
+        SizeChanged += (_, _) => LayoutChrome();
+        DpiChanged += (_, _) => QueueDetail();
+        detailTimer.Tick += (_, _) =>
+        {
+            detailTimer.Stop();
+            if (Selected != null && currentPath != null && !choosing && Inspect.IsVisible &&
+                visiblePreviews.Any(p => p.NeedsDetail(PreviewBounds())))
+                LoadPath(Selected, currentPath, true);
+        };
         Queue.ItemsSource = Queues;
         Queue.SelectedIndex = 0;
         UpdateDecision();
@@ -175,7 +190,7 @@ public partial class MainWindow : Window
     private TextureSet[] items = [], scope = [];
     private TextureSet? Selected => Files.SelectedItem as TextureSet;
     private int FilterId => Math.Max(0, Filter.SelectedIndex);
-    private int page, pin, generation;
+    private int page, generation;
     private string? requested;
     private bool updating;
     private CancellationTokenSource? scan;
@@ -195,7 +210,7 @@ public partial class MainWindow : Window
         pendingPosition = null;
         var old = items.ToDictionary(r => r.Key);
         int count = sources.Count;
-        Guid filterKey = ReferenceFor(FilterId), pinned = ReferenceFor(pin);
+        Guid filterKey = ReferenceFor(FilterId);
         var state = review.Snapshot;
         var project = destination;
         var owner = projectId;
@@ -234,7 +249,7 @@ public partial class MainWindow : Window
             bool interrupted = verification != null;
             verification?.Cancel();
             sources = indexed.providers;
-            pin = Slot(pinned);
+            shortlist.Enter(null);
             items = indexed.rows;
             if (owner != projectId) BuildRecord.Attach(items, []);
             foreach (var row in items)
@@ -460,7 +475,7 @@ public partial class MainWindow : Window
             strict && pick == null ? "No matching candidate path" :
             items.Length == 0 ? "Set a base, then drop folders, mapped DDS files or SSE archives" :
             pick == null ? "No matches · scan this scope or change filters" :
-            "1–4  Select column     ↑ ↓  Move     Space  Inspect     D  Defer     Ctrl+Z / Y  Undo / Redo";
+            "1–6  Select column     ↑ ↓  Move     Space  Inspect     D  Defer     Ctrl+Z / Y  Undo / Redo";
         if (matched) RestorePosition(resume!);
         else OpenSelected();
     }
@@ -491,52 +506,15 @@ public partial class MainWindow : Window
 
     private int[]? relevant;
     private int[][] columnPages = [[0]];
-    private int[] Columns() => columnPages[Math.Clamp(page, 0, columnPages.Length - 1)];
-
-    private void UpdateHeaders()
-    {
-        Headers.Children.Clear();
-        int[] available = sources.Where(s => s.Paths.Any()).Select(s => s.Provider.Id).ToArray();
-        columnPages = ProviderColumns.Pages(available, relevant ?? [], pin, FilterId);
-        page = Math.Clamp(page, 0, columnPages.Length - 1);
-        int[] ids = Columns();
-        Previous.IsEnabled = page > 0;
-        Next.IsEnabled = page + 1 < columnPages.Length;
-        var others = (relevant ?? []).Except(ids).Intersect(available).ToArray();
-        Page.Text = $"{page + 1} / {columnPages.Length}" + (others.Length > 0 ? $"  ·  +{others.Length} relevant" : "");
-        Page.ToolTip = others.Length == 0 ? "Page through all providers" :
-            "Relevant on other pages: " + string.Join(", ", others.Select(i => ShortName(sources[i - 1].Provider.Origin)));
-        int number = 0;
-        foreach (int id in ids)
-        {
-            var title = new DockPanel { Margin = new(7, 4, 7, 4) };
-            var provider = id == 0 ? null : sources[id - 1].Provider;
-            if (provider != null && FilterId == 0)
-            {
-                var button = ActionButton(pin == id ? "Unpin" : "Pin", () =>
-                {
-                    NavigationChanged();
-                    pin = pin == id ? 0 : id;
-                    page = 0;
-                    Redraw();
-                });
-                button.Padding = new(7, 3, 7, 3);
-                DockPanel.SetDock(button, Dock.Right);
-                title.Children.Add(button);
-            }
-            string name = provider == null ? "Current" : $"{id:00}  {ShortName(provider.Origin)}";
-            if (provider?.Error != null) name = "Unavailable · " + name;
-            var text = Label($"{++number}    {name}", id == 0 ? "#75E3C2" : "#C6BEFF", 14);
-            text.FontWeight = FontWeights.SemiBold;
-            text.ToolTip = provider?.Origin ?? root;
-            title.Children.Add(text);
-            Headers.Children.Add(title);
-        }
-    }
+    private int[] PageIds() => columnPages[Math.Clamp(page, 0, columnPages.Length - 1)];
+    private int[] Columns() => shortlist.Visible(PageIds(), ReferenceFor);
 
     private void ClearPreview()
     {
+        SelectionNotice("");
         revision++;
+        previewJob?.Cancel();
+        detailTimer.Stop();
         currentPath = null;
         visiblePreviews.Clear();
         Panes.Children.Clear();
@@ -551,6 +529,8 @@ public partial class MainWindow : Window
 
     private void OpenSelected()
     {
+        shortlist.Enter(Inspect.IsVisible ? Selected?.Key : null);
+        UpdateHidden();
         ClearPreview();
         UpdateDecision();
         if (Inspect.IsVisible && Selected is TextureSet row)
@@ -568,50 +548,103 @@ public partial class MainWindow : Window
         NavigationChanged();
         Overview.Visibility = inspect ? Visibility.Hidden : Visibility.Visible;
         Inspect.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
+        LayoutChrome();
         Mode.Content = inspect ? "Overview  ·  Space" : "Inspect  ·  Space";
         OpenSelected();
         if (!inspect) Redraw();
     }
 
-    private async void ShowPath(TextureSet row, string path)
+    private void QueueDetail()
     {
-        ClearPreview();
-        int ticket = revision;
-        currentPath = path;
-        PathLabel.Text = path;
-        PathLabel.ToolTip = path;
-        ShowMaps(row);
-        zoom = 1;
-        offset = default;
-        Scale.Content = "Fit";
-        Status.Text = "Loading linked previews…";
-        var ids = Columns();
-        string baseRoot = root!;
-        foreach (int id in ids)
+        detailTimer.Stop();
+        if (currentPath != null) detailTimer.Start();
+    }
+
+    private PreviewArea PreviewBounds()
+    {
+        var dpi = VisualTreeHelper.GetDpi(Panes);
+        // First pass before the cards exist. Their arranged image grids refine this estimate.
+        double width = surface.Width > 0 ? surface.Width : Panes.ActualWidth / Panes.Columns;
+        double height = surface.Height > 0 ? surface.Height : Math.Max(1, Panes.ActualHeight / Panes.Rows - 108);
+        return new(width * dpi.DpiScaleX, height * dpi.DpiScaleY, zoom, Columns().Length);
+    }
+
+    private void ShowPath(TextureSet row, string path) => LoadPath(row, path, false);
+
+    private async void LoadPath(TextureSet row, string path, bool detail)
+    {
+        if (detail)
         {
-            var source = id == 0 ? null : sources[id - 1];
-            await loader.WaitAsync();
-            try
+            previewJob?.Cancel();
+            revision++;
+        }
+        else
+        {
+            bool linked = currentPath != null;
+            ClearPreview();
+            currentPath = path;
+            PathLabel.Text = path;
+            PathLabel.ToolTip = path;
+            ShowMaps(row);
+            if (!linked) { zoom = 1; offset = default; }
+            TransformImages();
+            surface = default;
+            BeginGrid();
+        }
+        using var job = new CancellationTokenSource();
+        previewJob = job;
+        var token = job.Token;
+        Status.Text = detail ? "Loading detail…" : "Loading linked previews…";
+        try
+        {
+            // Let WPF arrange the new grid before sizing a decode in device pixels.
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Loaded);
+            token.ThrowIfCancellationRequested();
+            var ids = Columns();
+            var area = PreviewBounds();
+            string baseRoot = root!;
+            List<Preview> next = [];
+            foreach (int id in ids)
             {
-                if (ticket != revision) return;
+                var source = id == 0 ? null : sources[id - 1];
                 if (source != null && !row.Sources.ContainsKey(id))
                 {
-                    visiblePreviews.Add(new(source.Provider, new(id, "missing"), null, "No provider for this set"));
+                    next.Add(new(source.Provider, new(id, "missing"), null, "No provider for this set"));
                     continue;
                 }
-                var result = row.Results.GetValueOrDefault(id) ?? await Task.Run(() => row.Read(baseRoot, id));
-                if (ticket != revision) return;
-                Accept(row, result);
-                var preview = await Task.Run(() => Preview.Load(path, baseRoot, source, result.Maps.GetValueOrDefault(path)?.Size));
-                if (ticket != revision) return;
-                if (preview.Sample.Sha256 != result.Hash(path)) row.Changed = true;
-                visiblePreviews.Add(preview);
+                await loader.WaitAsync(token);
+                try
+                {
+                    var result = row.Results.GetValueOrDefault(id) ??
+                        await Task.Run(() => row.Read(baseRoot, id, token), token);
+                    token.ThrowIfCancellationRequested();
+                    Accept(row, result);
+                    var prior = detail ? visiblePreviews[next.Count] : null;
+                    if (prior?.Image != null && prior.Provider.Id == id &&
+                        prior.Sample.Sha256 == result.Hash(path) &&
+                        !prior.NeedsDetail(area))
+                    {
+                        next.Add(prior);
+                        continue;
+                    }
+                    var preview = await Task.Run(() => Preview.Load(path, baseRoot, source,
+                        result.Maps.GetValueOrDefault(path)?.Size, token: token, area: area), token);
+                    token.ThrowIfCancellationRequested();
+                    if (preview.Sample.Sha256 != result.Hash(path)) row.Changed = true;
+                    next.Add(preview);
+                }
+                finally { loader.Release(); }
             }
-            catch (Exception) { if (ticket == revision) Status.Text = "Preview failed"; return; }
-            finally { loader.Release(); }
+            token.ThrowIfCancellationRequested();
+            visiblePreviews.Clear();
+            visiblePreviews.AddRange(next);
+            RenderCards();
+            if (PreviewBounds() != area) QueueDetail();
+            ScheduleStats();
         }
-        RenderCards();
-        ScheduleStats();
+        catch (OperationCanceledException) when (job.IsCancellationRequested) { }
+        catch (Exception) { if (!job.IsCancellationRequested) SelectionNotice("Preview failed · refresh to retry"); }
+        finally { if (previewJob == job) previewJob = null; }
     }
 
     private static Brush ColorOf(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
@@ -625,24 +658,16 @@ public partial class MainWindow : Window
         bool current = p.Provider.Id == 0;
         string color = current ? "#75E3C2" : "#B9AEFF";
         var card = new DockPanel();
-        var header = new StackPanel { Margin = new(15, 12, 15, 12) };
+        var header = ProviderHeading(p.Provider.Id, Panes.Children.Count + 1);
+        DockChild(card, header, Dock.Top);
         string comparison = baseline == null || p.Sample.Sha256 == null ? "Uncompared" :
             baseline == p.Sample.Sha256 ? "Identical" : "Different";
-        header.Children.Add(Label(current ? "BASELINE" : $"ALTERNATIVE   {p.Provider.Id:00}    /    {p.Provider.Kind.ToUpperInvariant()}    ·    {comparison}", color, 11));
-        var title = Label(current && game ? "Game Data · unknown provider" : ShortName(p.Provider.Origin), "#F0F3FA", 17);
-        title.FontWeight = FontWeights.SemiBold;
-        title.ToolTip = p.Sample.Member == null ? p.Provider.Origin : $"{p.Provider.Origin}\n{p.Sample.Member}";
-        header.Children.Add(title);
-        if (p.Provider.Parent is int parent && sources[parent - 1].Contains(currentPath!))
-            title.ToolTip += $"\nLoose path also indexed in source {parent:00}.";
-        DockPanel.SetDock(header, Dock.Top);
-        card.Children.Add(header);
         var actions = Actions(p);
         DockPanel.SetDock(actions, Dock.Bottom);
         card.Children.Add(actions);
-        var footer = new DockPanel { Margin = new(14, 11, 14, 11) };
-        var hash = Label(p.Sample.Sha256?[..12] ?? "", "#9FACBF", 12);
-        hash.ToolTip = p.Sample.Sha256;
+        var footer = new DockPanel { Margin = new(10, 4, 10, 4) };
+        var hash = Label(current ? "Current" : comparison, "#9FACBF", 12);
+        hash.ToolTip = p.Sample.Member == null ? p.Sample.Sha256 : $"{p.Sample.Member}\n{p.Sample.Sha256}";
         DockPanel.SetDock(hash, Dock.Right);
         footer.Children.Add(hash);
         var detail = Label(p.Image == null ? "Unavailable" : p.Detail, "#CBD5E3");
@@ -655,6 +680,8 @@ public partial class MainWindow : Window
         if (p.Image != null)
         {
             var image = new Image { Source = p.Image, Stretch = Stretch.Uniform, RenderTransformOrigin = new(.5, .5) };
+            if (images.Count == 0)
+                area.SizeChanged += (_, e) => { surface = e.NewSize; QueueDetail(); };
             images.Add(image);
             area.Children.Add(image);
             area.Cursor = Cursors.Hand;
@@ -664,9 +691,8 @@ public partial class MainWindow : Window
             {
                 if (!area.IsMouseCaptured || anchor == null) return;
                 var next = e.GetPosition(area);
-                offset += next - anchor.Value;
+                Pan(next - anchor.Value);
                 anchor = next;
-                TransformImages();
             };
             area.MouseLeftButtonUp += (_, _) => area.ReleaseMouseCapture();
         }
@@ -679,8 +705,14 @@ public partial class MainWindow : Window
             area.Children.Add(message);
         }
         card.Children.Add(area);
-        Panes.Children.Add(new Border { Child = card, CornerRadius = new(9), Margin = new(5, 0, 5, 0),
+        Panes.Children.Add(new Border { Child = card, CornerRadius = new(9), Margin = new(4),
             Background = ColorOf("#1B2532"), BorderBrush = ColorOf(CurrentPick(currentPath!)?.Identity == p.Provider.Identity ? "#75E3C2" : "#344053"), BorderThickness = new(1) });
+    }
+
+    private void Pan(Vector delta)
+    {
+        offset += delta;
+        TransformImages();
     }
 
     private void Zoom(double factor)
@@ -688,6 +720,7 @@ public partial class MainWindow : Window
         zoom = Math.Clamp(zoom * factor, 1, 16);
         if (zoom == 1) offset = default;
         TransformImages();
+        QueueDetail();
     }
 
     private void TransformImages()

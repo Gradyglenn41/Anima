@@ -14,18 +14,6 @@ public partial class MainWindow
     private readonly SemaphoreSlim workers = new(2);
     private readonly HashSet<Grid> realized = [];
 
-    private static BitmapSource Shrink(BitmapSource image)
-    {
-        double ratio = Math.Min(1, 216d / Math.Max(image.PixelWidth, image.PixelHeight));
-        BitmapSource small = ratio == 1 ? image : new TransformedBitmap(image, new ScaleTransform(ratio, ratio));
-        int stride = (small.PixelWidth * small.Format.BitsPerPixel + 7) / 8;
-        byte[] pixels = new byte[stride * small.PixelHeight];
-        small.CopyPixels(pixels, stride, 0);
-        var copy = BitmapSource.Create(small.PixelWidth, small.PixelHeight, 96, 96, small.Format, null, pixels, stride);
-        copy.Freeze();
-        return copy;
-    }
-
     private void RowLoaded(object sender, RoutedEventArgs e)
     {
         var grid = (Grid)sender;
@@ -75,6 +63,15 @@ public partial class MainWindow
         if (Inspect.IsVisible && Selected != null) ShowPath(Selected, currentPath ?? Selected.Base);
     }
 
+    // Bind even empty slots to the heading order before yielding to the dispatcher.
+    internal static UniformGrid ReserveColumns(int[] ids)
+    {
+        var tiles = new UniformGrid { Rows = 1, Columns = ids.Length };
+        foreach (int id in ids)
+            tiles.Children.Add(new DockPanel { Tag = id, Margin = new(5, 0, 5, 5), Background = ColorOf("#0C1119") });
+        return tiles;
+    }
+
     private async void Populate(Grid grid)
     {
         ResetGrid(grid);
@@ -97,20 +94,19 @@ public partial class MainWindow
         heading.Children.Add(folder);
         DockPanel.SetDock(heading, Dock.Top);
         panel.Children.Add(heading);
-        var tiles = new UniformGrid { Rows = 1 };
+        var ids = PageIds();
+        var tiles = ReserveColumns(ids);
         panel.Children.Add(tiles);
-        var ids = Columns();
         string baseRoot = root;
         try
         {
             // Coalesce rows recycled during a fast wheel or scrollbar jump.
             await Task.Delay(35, token);
             List<(int Id, Bundle Data)> shown = [];
-            foreach (int id in ids)
+            foreach (DockPanel area in tiles.Children)
             {
                 token.ThrowIfCancellationRequested();
-                var area = new DockPanel { Margin = new(5, 0, 5, 5), Background = ColorOf("#0C1119") };
-                tiles.Children.Add(area);
+                int id = (int)area.Tag;
                 if (id != 0 && !row.Sources.ContainsKey(id))
                 {
                     area.Children.Add(Center("—    No provider"));
@@ -145,8 +141,8 @@ public partial class MainWindow
                         {
                             var loaded = await Task.Run(() =>
                             {
-                                var preview = Preview.Load(path, baseRoot, source, data.Maps[path].Size);
-                                return (preview.Sample.Sha256, Image: preview.Image == null ? null : Shrink(preview.Image), preview.Detail);
+                                var preview = Preview.Load(path, baseRoot, source, data.Maps[path].Size, 256, token);
+                                return (preview.Sample.Sha256, Image: preview.Image == null ? null : DdsPreview.Fit(preview.Image, 216), preview.Detail);
                             }, token);
                             token.ThrowIfCancellationRequested();
                             if (loaded.Sha256 != hash) row.Changed = true;

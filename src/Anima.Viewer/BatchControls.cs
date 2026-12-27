@@ -27,6 +27,7 @@ public partial class MainWindow
     private void ReviewBatch(object sender, RoutedEventArgs e)
     {
         if (root == null || indexing || restoring || choosing || scope.Length == 0) return;
+        BatchNotice.Visibility = Visibility.Collapsed;
         StopScan();
         var keys = scope.Select(r => r.Key).ToHashSet();
         var filter = ReferenceFor(FilterId);
@@ -197,8 +198,8 @@ public partial class MainWindow
             bool SameScope() => stamp == generation && queue.SameScope(scope, ReferenceFor(FilterId));
             void Reopen()
             {
+                BatchNotice.Visibility = Visibility.Visible;
                 window.Close();
-                Status.Text = "Collection changed · reopen Review batch to review the updated scope";
             }
             try
             {
@@ -252,8 +253,9 @@ public partial class MainWindow
         BitmapSource? ImageFor(Bundle? bundle, string? path)
         {
             if (path == null || bundle?.Hash(path) is not string hash) return null;
-            var image = Preview.Load(path, root, row.Sources.GetValueOrDefault(bundle.Source.Id));
-            return image.Sample.Sha256 == hash && image.Image != null ? Shrink(image.Image) : null;
+            var image = Preview.Load(path, root, row.Sources.GetValueOrDefault(bundle.Source.Id),
+                bundle.Maps[path].Size, 256);
+            return image.Sample.Sha256 == hash && image.Image != null ? DdsPreview.Fit(image.Image, 216) : null;
         }
         var current = ImageFor(choice.Current, row.Base);
         var color = ImageFor(choice.Pick, row.Base);

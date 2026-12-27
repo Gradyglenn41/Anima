@@ -17,7 +17,7 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | [Complete · Windows results](docs/PHASE_1D2.md) |
 | [1D.3](https://github.com/Gradyglenn41/Anima/issues/27) | [Measure collection review and rebuilds](docs/PHASE_1D3.md). | Complete |
 | [1D.4](https://github.com/Gradyglenn41/Anima/issues/29) | [Continue batch review, surface competing textures and explain progress](docs/PHASE_1D4.md). | Complete |
-| [1D.5](https://github.com/Gradyglenn41/Anima/issues/31) | [Compare Current with up to five alternatives](#phase-1d5). | Next |
+| [1D.5](https://github.com/Gradyglenn41/Anima/issues/31) | [Compare Current with up to five alternatives](docs/PHASE_1D5.md). | Owner review |
 | [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | After 1D.5 |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
 | [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
@@ -137,6 +137,8 @@ Known oversized companions can be verified without decoding. The subsequent revi
 [Completed in #30](https://github.com/Gradyglenn41/Anima/pull/30) for [#29](https://github.com/Gradyglenn41/Anima/issues/29). The [Windows replay](docs/PHASE_1D4.md) approved 36 sets in eight pages with zero automatic blocker repeats. Review now prioritizes relevant providers, distinguishes verified baseline differences from provider coverage and reports verification progress. The follow-up bounds dialog history, continues from the last displayed key and preserves holds when a refreshed scope requires reopening.
 
 #### Phase 1D.5
+
+[Implementation, Windows trial and limitations](docs/PHASE_1D5.md). The fit-view replay peaked at 657 MiB. Native zoom and files without suitable mip levels cost more.
 
 [Flexible visual comparisons · #31](https://github.com/Gradyglenn41/Anima/issues/31). Compare one set across **two to six total panes** including Current. This is independent of batch approval, which continues to show up to six different sets per page. Keep the multi-row Overview for browsing.
 

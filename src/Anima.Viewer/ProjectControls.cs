@@ -76,14 +76,17 @@ public partial class MainWindow
     {
         autosave.Stop();
         verification?.Cancel();
-        Verification.Text = "";
+        ReportVerification("");
         StopScan();
         ClearPreview();
         thumbnails.Clear();
         previous.Clear();
         review.Edited -= MarkDirty;
+        pins.Clear();
+        shortlist.Enter(null);
         relevant = null;
         batchCursor = null;
+        BatchNotice.Visibility = Visibility.Collapsed;
         review = next;
         review.Edited += MarkDirty;
         destination = digest = requested = null;
@@ -139,9 +142,10 @@ public partial class MainWindow
     internal ProjectView CurrentView() => (pendingPosition ?? new ProjectView(
         (string?)Queue.SelectedItem ?? Queues[0], (Categories.SelectedItem as Category)?.Name ?? "All categories",
         Folder.SelectedIndex > 0 ? (string)Folder.SelectedItem : "", Search.Text,
-        ReferenceFor(FilterId), ReferenceFor(pin), page, Selected?.Key, scrollOffset, SizeSlider.Value,
+        ReferenceFor(FilterId), pins.FirstOrDefault(), page, Selected?.Key, scrollOffset, SizeSlider.Value,
         HideSame.IsChecked == true, HideRejected.IsChecked == true, Auto.IsChecked == true,
         Inspect.IsVisible, ShowDetails.IsChecked == true, currentPath)) with {
+            Panes = paneCount, ExtraPins = pins.Skip(1).ToArray(),
             Batch = batchCursor, Columns = relevant?.Select(ReferenceFor).ToArray()
         };
 
@@ -341,9 +345,13 @@ public partial class MainWindow
     private void RestoreView(ProjectView view)
     {
         updating = true;
+        paneCount = view.Panes;
+        PaneCount.SelectedItem = paneCount;
         batchCursor = view.Batch;
         relevant = view.Columns?.Select(Slot).Where(id => id > 0).ToArray();
-        pin = Slot(view.Pin);
+        pins.Clear();
+        if (view.Pin != Guid.Empty) pins.Add(view.Pin);
+        pins.AddRange(view.ExtraPins ?? []);
         page = view.Page;
         Queue.SelectedItem = ReviewFilters.QueueName(view.Queue);
         Search.Text = view.Search;
@@ -354,6 +362,7 @@ public partial class MainWindow
         ShowDetails.IsChecked = view.Maps;
         Overview.Visibility = Visibility.Visible;
         Inspect.Visibility = Visibility.Collapsed;
+        LayoutChrome();
         Mode.Content = "Inspect  ·  Space";
         BindSources(view.Filter, view.Folder, view.Category);
         // A hash-dependent queue may be empty until the first verification or scan.
@@ -381,14 +390,14 @@ public partial class MainWindow
             FindScroll(Files)?.ScrollToVerticalOffset(view.Scroll);
         }
         finally { requested = null; updating = false; }
+    }
 
-        static ScrollViewer? FindScroll(DependencyObject node)
-        {
-            if (node is ScrollViewer viewer) return viewer;
-            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
-                if (FindScroll(VisualTreeHelper.GetChild(node, i)) is { } child) return child;
-            return null;
-        }
+    private static ScrollViewer? FindScroll(DependencyObject node)
+    {
+        if (node is ScrollViewer viewer) return viewer;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+            if (FindScroll(VisualTreeHelper.GetChild(node, i)) is { } child) return child;
+        return null;
     }
 
     private async void VerifyChoices()
@@ -402,13 +411,13 @@ public partial class MainWindow
         foreach (var pair in work) pair.Row.Checking = true;
         UpdateDecision();
         int count = 0;
-        Verification.Text = "";
+        ReportVerification("");
         try
         {
             IProgress<int> progress = new Progress<int>(number =>
             {
                 if (verification == job && !job.IsCancellationRequested)
-                    Verification.Text = $"Revalidating sources · choice {number:N0} / {work.Length:N0}";
+                    ReportVerification($"Revalidating sources · choice {number:N0} / {work.Length:N0}");
             });
             var pending = new Queue<(TextureSet Row, Decision? Pick)>(work);
             while (pending.Count > 0)
@@ -432,14 +441,15 @@ public partial class MainWindow
                 ScheduleStats();
             }
             if (work.Length == 0) return;
-            Verification.Text = $"Checked {count:N0}   ·   {work.Count(p => Stale(p.Row)):N0} changed or unavailable";
+            int changed = work.Count(p => Stale(p.Row));
+            ReportVerification($"Checked {count:N0}   ·   {changed:N0} changed or unavailable", changed > 0);
             if (Queue.SelectedIndex is 0 or 3 or 8 or 11 or 12 or 13) RefreshQueue();
             else { UpdateCounts(); RefreshStats(Files.Items.Count); UpdateDecision(); }
             foreach (var grid in realized.Where(g => g.DataContext is TextureSet row && review.Get(row.Key) != null).ToArray())
                 Populate(grid);
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { Verification.Text = "Verification interrupted · refresh to retry"; }
+        catch (Exception) { ReportVerification("Verification interrupted · refresh to retry", true); }
         finally { if (verification == job) verification = null; }
     }
 }
