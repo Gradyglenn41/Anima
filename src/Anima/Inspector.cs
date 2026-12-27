@@ -11,6 +11,8 @@ public record LooseFile(string Path, long? Size, string? Sha256)
 
 public static class Inspector
 {
+    internal const int PreviewLimit = 128 * 1024 * 1024;
+
     // Reject Win32 device aliases even with an extension or superscript digit.
     private static readonly Regex Device = new(
         @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³]) *(?:\.|$)",
@@ -107,10 +109,11 @@ public static class Inspector
     internal static LooseFile Hash(Stream stream, string path, long length, Action<byte[]>? capture,
         Stream? output = null, CancellationToken token = default)
     {
-        if (output != null)
+        if (output != null || capture == null)
         {
             using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+            // Avoid thousands of small synchronous disk reads during revalidation.
+            var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(length, 4096, 1024 * 1024));
             try
             {
                 long remaining = length;
@@ -119,7 +122,7 @@ public static class Inspector
                     token.ThrowIfCancellationRequested();
                     int n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
                     if (n == 0) throw new EndOfStreamException();
-                    output.Write(buffer, 0, n);
+                    output?.Write(buffer, 0, n);
                     digest.AppendData(buffer, 0, n);
                     remaining -= n;
                 }
@@ -129,9 +132,7 @@ public static class Inspector
             }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
         }
-        if (capture is null)
-            return new(path, length, Convert.ToHexString(SHA256.HashData(stream)));
-        if (length > 128 * 1024 * 1024)
+        if (length > PreviewLimit)
             throw new IOException("Preview exceeds 128 MiB.");
         byte[] bytes = new byte[checked((int)length)];
         stream.ReadExactly(bytes);

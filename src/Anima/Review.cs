@@ -180,5 +180,5 @@ internal sealed class Review
     public static bool Matches(Decision choice, Provider source, Sample sample) =>
         choice.Source?.Identity == source.Identity && choice.Source.Kind == source.Kind &&
         choice.Reviewed?.Sha256 != null && choice.Reviewed.Sha256 == sample.Sha256 &&
-        choice.Reviewed.Member == sample.Member;
+        choice.Reviewed.Size == sample.Size && choice.Reviewed.Member == sample.Member;
 }

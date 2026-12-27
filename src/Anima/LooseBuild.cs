@@ -160,6 +160,7 @@ internal static class LooseBuild
                 using (var stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     var sample = source.Lookup(line.Path, output: stream, token: token);
+                    if (sample.Size == 0) throw new IOException("Cannot publish an empty DDS.");
                     if (sample.Sha256 == null || sample.Sha256 != line.Hash || sample.Member != line.Member)
                         throw new IOException("Approved map no longer matches.");
                 }

@@ -15,8 +15,9 @@ The first release should answer one question quickly. **Do I prefer this texture
 | [1C.4](https://github.com/Gradyglenn41/Anima/issues/21) | Review many texture sets at once with linked normals, folder navigation and review queues. | [Complete · results](docs/PHASE_1C4.md) |
 | [1D.1](https://github.com/Gradyglenn41/Anima/issues/6) | Save, reopen and revalidate selections and exceptions. | [Complete · Windows results](docs/PHASE_1D1.md) |
 | [1D.2](https://github.com/Gradyglenn41/Anima/issues/6) | Approve batches, build a clean loose override and verify rollback. | [Complete · Windows results](docs/PHASE_1D2.md) |
-| [1D.3](https://github.com/Gradyglenn41/Anima/issues/27) | Trial large collections, measure review effort and verify rebuilds. | Next |
-| [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | Reconsider after 1D.3 |
+| [1D.3](https://github.com/Gradyglenn41/Anima/issues/27) | [Measure collection review and rebuilds](docs/PHASE_1D3.md). | Complete |
+| [1D.4](https://github.com/Gradyglenn41/Anima/issues/29) | [Continue batch review, surface competing textures and explain progress](#phase-1d4). | Next |
+| [1E](https://github.com/Gradyglenn41/Anima/issues/7) | Import straightforward ZIP and 7z downloads. | After 1D.4 |
 | [1F](https://github.com/Gradyglenn41/Anima/issues/8) | Decide whether packed or hybrid output can preserve winners and justify its upkeep. | Deferred |
 | [2A](https://github.com/Gradyglenn41/Anima/issues/9) | Inspect materials on meshes and in matched game views. | Later |
 | [2B](https://github.com/Gradyglenn41/Anima/issues/10) | Compare complete materials and seasonal or regional choices. | Later |
@@ -126,13 +127,22 @@ The [implementation and Windows results](docs/PHASE_1D2.md) cover the four check
 
 #### Phase 1D.3
 
-[Large collection trial · #27](https://github.com/Gradyglenn41/Anima/issues/27). How quickly can a reviewer assemble and maintain a preferred texture mix? Run the existing workflow before expanding it. Keep JSON, six-card approval pages and loose output for this trial.
+[Completed in #28](https://github.com/Gradyglenn41/Anima/pull/28) for [#27](https://github.com/Gradyglenn41/Anima/issues/27). The [Windows trial](docs/PHASE_1D3.md) measured 14 providers, 2,510 distinct paths and 1,379 sets. All 75 initial replacements and 73 rebuilt replacements won in isolated MO2. Disabling output restored all 355 sampled baseline paths. Effective game archive priority remains open under [#4](https://github.com/Gradyglenn41/Anima/issues/4).
 
-1. **Build a representative collection.** Use disposable copies of locally available landscape, road, architecture and seasonal packs. Aim for thousands of real paths if available. Record actual path and set counts, providers, resolution mix and overlap. Use Northern Roads for the road sample and exclude Blended Roads assets and plugin. Verify referenced paths and distinguish shared targets from candidate-only textures. If inputs are missing, report the gap and continue with other categories. Separate synthetic stress data.
-2. **Measure review effort.** Time initial indexing, first preview, navigation, filter changes, save, reopen and revalidation. Count pending pages, actions, skipped duplicates, protected decisions and deliberate exceptions. Try provider, category and folder preferences, selective approval, undo and a new competitor against locked choices. Distinguish automated timings from owner review time.
-3. **Exercise #26 in Windows.** Reopen with the old output enabled. Try Current on an exported normal and verify the provider survives. Keep a base with a custom normal through restart and rebuild. Refresh and add a pack, then verify the manifest still explains unchanged rows. Confirm actual edits still block affected sets. Test an approved companion over 128 MiB and an SSE BSA member when available.
-4. **Check the build independently.** Compare planned paths, original hashes and every staged output. Track elapsed time, peak working set, bytes and free space. Exercise a failed or canceled build. In isolated MO2 verify effective paths, clear one choice, rebuild and check unrelated decisions. Disable output and confirm the underlying winners return. Keep unknown game archive results unresolved under #4.
-5. **Decide what to improve.** Report measured friction and limitations in `docs/PHASE_1D3.md`. Recommend a focused fix, #7 if extraction was a material cost, or continuing with the existing viewer. Leave packing, database changes and renderer work deferred. No live installation or release.
+Known oversized companions can be verified without decoding. The subsequent review added an empty DDS guard for linked sets, batch approval and publication. Preserve actual sizes and hashes for diagnosis. A valid explicit map exception can repair a set.
+
+#### Phase 1D.4
+
+[Review efficiency and navigation · #29](https://github.com/Gradyglenn41/Anima/issues/29). In 1D.3, 11 six-card pages yielded 36 approvals and 10 distinct blockers. Repeated blockers occupied 20 of 66 positions. Only 113 set keys had multiple candidate providers. Make it easy to find the decisions that matter and continue where the reviewer stopped.
+
+1. **A · Continuous review.** Keep the six-card dialog open. Approve & Continue accepts only visible ready choices as one undoable action. Advance to unseen cards in the same scope, including past a fully blocked page. Allow individual deferrals. Show counts, reasons and a way to revisit or retry blocked and deferred work. End clearly when no unseen cards remain. Resume using stable set and provider identities. Recheck changed inputs and scope before accepting decisions.
+2. **B · Relevant columns.** On entering New alternatives or Changed sources, prioritize Current, the saved choice, the relevant competitor and another alternative as space permits. Respect pins, locks, exclusions and explicit filters. Keep column numbers and hotkeys stable while scrolling. Provide All providers and indicate relevant options on another page. Preserve context across Inspect and Overview.
+3. **C · Focused navigation.** Extend existing queues for competing providers, verified baseline differences, new alternatives, needs attention and all textures. Include single-provider replacements against Current. Distinguish unscanned, identical, unresolved and changed results. Keep missing, empty, ambiguous or incompatible maps discoverable. Preserve existing v1 projects and saved queue names or translate those names on load.
+4. **D · Progress and memory.** Show the active stage during indexing, previous-output checks, source verification and export planning. Use real counts when known. Keep the UI responsive and retain cancellation and final verification. Measure cold and warm waits separately and record peak memory over repeated large-map navigation before tuning caches.
+
+**Acceptance.** Reproduce the 36 ready and 10 blocked mix or document a comparable fixture. Count unique cards, repeat positions, pages, approvals and user actions. Aim for zero automatically repeated blockers per unchanged pass. Test all-blocked and final pages, retry after repair, protected choices, undo/redo, save/reopen and adding a city provider while road columns are visible. Check the empty DDS guard, oversized preview limit and a verified disposable loose build. Record Windows results and remaining gaps in `docs/PHASE_1D4.md`.
+
+**After 1D.4.** Start [1E · #7](https://github.com/Gradyglenn41/Anima/issues/7) with simple ZIP and 7z roots. Request an installed or extracted variant for ambiguous layouts. Revisit RAR only with representative inputs. Keep JSON, bounded previews and loose output. Defer packing, new rendering, SQLite and persistent caches.
 
 ### Archive reading and output
 

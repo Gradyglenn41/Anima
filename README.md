@@ -2,7 +2,7 @@
 
 Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. Its read-only commands inspect a loose file or compare alternatives through Mod Organizer 2 (MO2) or against a standalone asset tree.
 
-The [Phase 1C.4 viewer](docs/PHASE_1C4.md) groups each base texture with matching maps from the same provider. Use Overview to compare several sets at once, then open [Inspect](docs/PHASE_1C.md) for linked detail views. The [Phase 1D.1 viewer](docs/PHASE_1D1.md) saves decisions locally and verifies them when you reopen a project. [Phase 1D.2](docs/PHASE_1D2.md) adds approval pages and verified loose output.
+The [Phase 1C.4 viewer](docs/PHASE_1C4.md) groups each base texture with matching maps from the same provider. Use Overview to compare several sets at once, then open [Inspect](docs/PHASE_1C.md) for linked detail views. The [Phase 1D.1 viewer](docs/PHASE_1D1.md) saves decisions locally and verifies them when you reopen a project. [Phase 1D.2](docs/PHASE_1D2.md) adds approval pages and verified loose output. The [Phase 1D.3 trial](docs/PHASE_1D3.md) measures a 14-provider collection, including review effort and rollback.
 
 ## Build and test
 
@@ -51,7 +51,9 @@ Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Ru
 
 **When Current matches your last build**, Anima keeps your existing decision if you try to choose that output as a baseline. To choose the underlying map, disable the test output in MO2, relaunch Anima under that profile and refresh. To remove an override, clear the decision and rebuild. You can keep the original base and deliberately choose a different normal. Save As starts a separate output identity.
 
-Export streams approved files, including companions above 128 MiB. Image previews retain their 128 MiB per-file limit. See the [Windows verification report](docs/PHASE_1D2.md) for safety checks, output ownership and the unresolved game archive boundary.
+**Empty DDS** means a source file has zero bytes. Its set cannot pass batch approval or export while the empty map is selected. Choose another pack or use **Inspect → Maps → Use map** to replace the affected map from a readable provider. The original pack keeps its warning.
+
+Export streams approved files, including companions above 128 MiB. Image previews retain their 128 MiB per-file limit. Inspect can verify a known oversized map by hash without decoding it. A capped preview alone does not invalidate a saved choice. See the [Windows verification report](docs/PHASE_1D2.md) for safety checks, output ownership and the unresolved game archive boundary.
 
 ## Review shortcuts
 

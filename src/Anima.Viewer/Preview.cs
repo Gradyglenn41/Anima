@@ -7,24 +7,29 @@ namespace Anima.Viewer;
 
 internal record Preview(Provider Provider, Sample Sample, BitmapSource? Image, string Detail)
 {
-    public static Preview Load(string path, string root, TextureSource? source)
+    public static Preview Load(string path, string root, TextureSource? source, long? expectedSize = null)
     {
         var provider = source?.Provider ?? new Provider(0, root, "baseline");
         byte[]? data = null;
+        // Still compare fresh hashes when the known map is too large to decode.
+        Action<byte[]>? capture = expectedSize > Inspector.PreviewLimit ? null : bytes => data = bytes;
         Sample sample;
         try
         {
             if (source is null)
             {
-                var file = Inspector.ReadAt(root, path, bytes => data = bytes);
+                var file = Inspector.ReadAt(root, path, capture);
                 sample = new(0, file.Status, file.Size, file.Sha256);
             }
-            else sample = source.Lookup(path, bytes => data = bytes);
+            else sample = source.Lookup(path, capture);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             sample = new(provider.Id, "read-error");
         }
+        if (sample.Size == 0) return new(provider, sample, null, "Empty DDS");
+        if (sample.Sha256 != null && sample.Size > Inspector.PreviewLimit)
+            return new(provider, sample, null, "Preview exceeds 128 MiB");
         if (sample.Status != "visible" || data is null)
             return new(provider, sample, null, sample.Status switch
             {
