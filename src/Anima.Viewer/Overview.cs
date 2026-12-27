@@ -168,7 +168,7 @@ public partial class MainWindow
                     var action = ActionButton(id == 0 ? "Keep" : "Select", () => SelectBundle(row, id),
                         valid && !review.Excluded(row.Key, data.Source) && review.Get(row.Key)?.Locked != true);
                     action.Padding = new(9, 3, 9, 3);
-                    if (review.Get(row.Key) is { Pending: false } decision && decision.Source?.Origin == data.Source.Origin)
+                    if (review.Get(row.Key) is { Pending: false } decision && decision.Source?.Identity == data.Source.Identity)
                     {
                         action.Content = "✓  Chosen";
                         action.Style = (Style)FindResource("Primary");
