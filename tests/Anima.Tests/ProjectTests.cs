@@ -1,0 +1,313 @@
+namespace Anima.Tests;
+
+public sealed class ProjectTests : IDisposable
+{
+    private readonly string home = Directory.CreateTempSubdirectory().FullName;
+    private readonly ProjectData project;
+    private string FileName => Path.Combine(home, "Roads.anima.json");
+    private const string Normal = "road_n.dds";
+
+    public ProjectTests()
+    {
+        string Pack(string name, bool normal = true)
+        {
+            var root = Directory.CreateDirectory(Path.Combine(home, name)).FullName;
+            foreach (var path in new[] { "road.dds", "tree.dds", "tree_n.dds", "ice.dds", "snow.dds" })
+                File.WriteAllText(Path.Combine(root, path), path);
+            if (normal) File.WriteAllText(Path.Combine(root, Normal), Normal);
+            return root;
+        }
+        string root = Pack("Current");
+        Candidate[] inputs = [new(Pack("A", false)), new(Pack("B")), new(Pack("Copy")),
+            new(Path.Combine(Pack("Single"), Normal), @"textures\custom_n.dds")];
+        var sources = TextureSource.Index(inputs);
+        ProjectData.Identify(sources);
+        var rows = TextureSet.Group(sources);
+        var review = new Review();
+        foreach (var row in rows.Where(r => r.Key is "road" or "tree"))
+            review.Pick(row.Key, row.Read(root, 1), row.Read(root, 0), 1);
+        var road = rows.Single(r => r.Key == "road");
+        review.Override("road", Normal, new Decision("Exception", sources[1].Provider,
+            road.Read(root, 2).Maps[Normal], BaselineHash: road.Read(root, 0).Hash(Normal)));
+        review.ToggleExclusion("road", sources[2].Provider);
+        review.ToggleLock("road");
+        review.Apply(["ice"], sources[2].Provider, "Category · Landscape");
+        review.Defer("snow", 1);
+        project = ProjectData.Capture("Roads", root, false, sources, inputs, review.Snapshot,
+            ProjectView.Start with { Pin = sources[1].Provider.Reference, Focus = "road", Scroll = 22 }, 1, rows);
+    }
+
+    public void Dispose() => Directory.Delete(home, true);
+
+    private static bool Verified(OpenedProject opened, string key = "road")
+    {
+        var row = opened.Rows.Single(r => r.Key == key);
+        var pick = opened.Review.Get(key)!;
+        Assert.False(row.Resolved(pick));
+        foreach (var result in row.Revalidate(opened.Data.Root, pick)) row.Accept(result);
+        return row.Resolved(pick);
+    }
+
+    [Fact]
+    public void ReorderRetainsExactPicksAndNoHistory()
+    {
+        var reordered = project with { Sources = project.Sources.Reverse().ToArray() };
+        string digest = ProjectFile.Save(FileName, reordered, null);
+        var saved = ProjectFile.Read(FileName);
+        Assert.Equal(digest, saved.Digest);
+        var open = saved.Data.Open();
+        Assert.Equal(project.View, open.Data.View);
+        Assert.Equal(@"textures\custom_n.dds", open.Inputs[0].Relative);
+        Assert.True(Verified(open));
+        var d = open.Review.Get("road")!;
+        Assert.True(d.Locked);
+        Assert.Equal("Missing normal", d.Group!.Warning);
+        Assert.Equal(4, d.Source!.Id);
+        Assert.Equal(3, d.Exceptions[Normal].Source!.Id);
+        Assert.True(open.Review.Excluded("road", open.Sources[1].Provider));
+        Assert.Equal("Category · Landscape", open.Review.Get("ice")!.Scope);
+        Assert.True(open.Review.Get("ice")!.Pending);
+        Assert.Equal("Deferred", open.Review.Get("snow")!.Action);
+        Assert.Null(open.Review.Move(false));
+    }
+
+    [Theory]
+    [InlineData("B", Normal)]
+    [InlineData("Current", Normal)]
+    [InlineData("A", "road.dds")]
+    public void ChangesInvalidateOnlyAffectedSets(string folder, string map)
+    {
+        File.WriteAllText(Path.Combine(home, folder, map), "changed");
+        var open = project.Open();
+        Assert.False(Verified(open));
+        Assert.True(Verified(open, "tree"));
+        Assert.True(open.Review.Get("road")!.Locked);
+    }
+
+    [Fact]
+    public void MissingOverrideNeverFallsBackToDuplicate()
+    {
+        string moved = Path.Combine(home, "Moved");
+        Directory.Move(Path.Combine(home, "B"), moved);
+        var open = project.Open();
+        Assert.False(Verified(open));
+        Assert.True(Verified(open, "tree"));
+        open.Inputs[1] = new(moved);
+        var fresh = TextureSource.Refresh(open.Inputs, open.Sources);
+        Assert.True(Verified(open with { Rows = ProjectData.Group(fresh, open.Review.Snapshot) }));
+        File.WriteAllText(Path.Combine(moved, Normal), "different");
+        Assert.False(Verified(open with { Rows = ProjectData.Group(fresh, open.Review.Snapshot) }));
+    }
+
+    [Fact]
+    public void ChangedMembershipPreservesPriorLock()
+    {
+        File.WriteAllText(Path.Combine(home, "Single", "unused.dds"), "other");
+        File.WriteAllText(Path.Combine(home, "A", Normal), "new member");
+        var open = project.Open();
+        Assert.False(Verified(open));
+        Assert.True(open.Review.Get("road")!.Locked);
+        Assert.Equal(0, open.Rows.Single(r => r.Key == "tree").Added);
+    }
+
+    [Fact]
+    public void NewCompetitorSurvivesAnotherSaveWithoutSubstituting()
+    {
+        // A previously indexed, empty provider has acquired one competing set.
+        var folder = Directory.CreateDirectory(Path.Combine(home, "New")).FullName;
+        var extra = new ProjectInput(Guid.NewGuid(), folder, "folder", null, null, []);
+        File.Copy(Path.Combine(home, "A", "road.dds"), Path.Combine(folder, "road.dds"));
+        var open = (project with { Sources = [.. project.Sources, extra] }).Open();
+        var data = ProjectData.Capture(project.Name, project.Root, false, open.Sources, open.Inputs,
+            open.Review.Snapshot, project.View, 2, open.Rows);
+        ProjectFile.Save(FileName, data, null);
+        var after = ProjectFile.Read(FileName).Data.Open();
+        var row = Assert.Single(after.Rows, r => r.Added > 0);
+        Assert.Equal("road", row.Key);
+        var pick = after.Review.Get(row.Key)!;
+        Assert.True(row.Added > pick.Generation);
+        Assert.True(pick.Locked);
+        Assert.Equal(project.Sources[0].Key, pick.Source!.Reference);
+        Assert.True(Verified(after));
+    }
+
+    [Fact]
+    public void RejectDuplicateSourcesInvalidMembersAndTraversal()
+    {
+        Assert.Throws<InvalidDataException>(() => (project with { Sources = [.. project.Sources, project.Sources[0]] }).Validate());
+        Assert.Throws<ArgumentException>(() => (project with { View = project.View with { Focus = @"..\escape" } }).Validate());
+        var proof = project.Choices["road"].Maps!;
+        proof["road.dds"] = proof["road.dds"] with { Member = "road.dds" };
+        Assert.Throws<InvalidDataException>(project.Validate);
+    }
+
+    [Fact]
+    public void OrphanSurvivesCompleteRemoval()
+    {
+        foreach (var source in project.Sources.Take(3))
+            foreach (string path in source.Paths.Where(p => p.StartsWith("tree", StringComparison.Ordinal)))
+                File.Delete(Path.Combine(source.Origin, path));
+        var opened = project.Open();
+        Assert.False(Verified(opened, "tree"));
+        Assert.Empty(opened.Rows.Single(r => r.Key == "tree").Sources);
+    }
+
+    [Fact]
+    public void BackupSurvivesFailedSaveStaleWriterAndInterruptedWrite()
+    {
+        var digest = ProjectFile.Save(FileName, project, null);
+        File.WriteAllText(FileName + ".tmp", "{");
+        var second = project with { Name = "Second" };
+        string current = ProjectFile.Save(FileName, second, digest);
+        Assert.Throws<IOException>(() => ProjectFile.Save(FileName, project, digest));
+        File.SetAttributes(FileName, FileAttributes.ReadOnly);
+        try { Assert.Throws<UnauthorizedAccessException>(() => ProjectFile.Save(FileName, project, current)); }
+        finally { File.SetAttributes(FileName, FileAttributes.Normal); }
+        Assert.Equal(current, ProjectFile.Read(FileName).Digest);
+        File.WriteAllText(FileName, "{");
+        Assert.Throws<InvalidDataException>(() => ProjectFile.Save(FileName, project, current));
+        Assert.Equal(digest, ProjectFile.Read(FileName, true).Digest);
+        Assert.Equal("{", File.ReadAllText(FileName));
+    }
+
+    [Theory]
+    [InlineData("Data")]
+    [InlineData("Overwrite")]
+    [InlineData("output")]
+    [InlineData("A")]
+    [InlineData("Current")]
+    public void RefuseAssetAndDeploymentTrees(string directory)
+    {
+        string path = Path.Combine(Directory.CreateDirectory(Path.Combine(home, directory)).FullName, "x.anima.json");
+        Assert.Throws<ArgumentException>(() => ProjectFile.Save(path, project, null));
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void CompareGameLocationsByDirectoryAndMode()
+    {
+        var game = project with { Game = true, Root = Path.Combine(home, "Game", "Data") };
+        Assert.False(game.DifferentGame(game.Root.ToUpperInvariant() + Path.DirectorySeparatorChar));
+        Assert.True(game.DifferentGame(Path.Combine(home, "Other", "Data")));
+        Assert.False(project.DifferentGame(game.Root));
+        Assert.False(game.DifferentGame(null));
+    }
+
+    [Fact]
+    public void ProtectBothGameTreesBeforeCreatingAnyProjectFiles()
+    {
+        string saved = Directory.CreateDirectory(Path.Combine(home, "Game", "Data")).FullName;
+        string launch = Directory.CreateDirectory(Path.Combine(home, "Other", "Data")).FullName;
+        var game = project with { Root = saved, Game = true };
+        foreach (string name in new[] { "Game", "Other" })
+        {
+            string root = Path.Combine(home, name);
+            foreach (string folder in new[] { root, Directory.CreateDirectory(Path.Combine(root, "Tools")).FullName })
+                Assert.Throws<ArgumentException>(() => ProjectFile.Save(Path.Combine(folder, "x.anima.json"), game, null, launch));
+            Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        }
+        string sibling = Directory.CreateDirectory(Path.Combine(home, "GameProjects")).FullName;
+        Assert.NotEmpty(ProjectFile.Save(Path.Combine(sibling, "x.anima.json"), game, null, launch));
+        Assert.Throws<ArgumentException>(() => ProjectFile.Save(Path.Combine(home, "Other", "x.anima.json"), project, null, launch));
+    }
+
+    [Theory]
+    [InlineData("road")]
+    [InlineData("tree")]
+    public void LockOnlyEditRetainsInFlightEvidence(string key)
+    {
+        var open = project.Open();
+        var row = open.Rows.Single(r => r.Key == key);
+        row.Checking = true;
+        var pick = open.Review.Get(key)!;
+        var reads = row.Revalidate(project.Root, pick);
+        open.Review.ToggleLock(key);
+        var current = open.Review.Get(key)!;
+        Assert.NotEqual(pick.Locked, current.Locked);
+        Assert.True(row.FinishVerification(pick, current, reads));
+        Assert.True(row.Resolved(current));
+    }
+
+    [Fact]
+    public void ChangedPickDiscardsOldReadsAndCanBeRetried()
+    {
+        var open = project.Open();
+        var row = open.Rows.Single(r => r.Key == "tree");
+        row.Checking = true;
+        var pick = open.Review.Get(row.Key)!;
+        var reads = row.Revalidate(project.Root, pick);
+        open.Review.Pick(row.Key, row.Read(project.Root, 2), row.Read(project.Root, 0), 2);
+        var current = open.Review.Get(row.Key)!;
+        Assert.False(row.FinishVerification(pick, current, reads));
+        Assert.False(row.FinishVerification(pick, null, reads));
+        Assert.Empty(row.Results);
+        Assert.True(row.Checking);
+        Assert.True(row.FinishVerification(current, current, row.Revalidate(project.Root, current)));
+        Assert.True(row.Resolved(current));
+    }
+
+    [Fact]
+    public void ChangedQueueReopensOnTheSavedNormalAfterBackgroundReads()
+    {
+        var view = project.View with { Queue = "Changed sources", Focus = "tree", Inspect = true,
+            Map = "tree_n.dds", Maps = true, Scroll = 0 };
+        ProjectFile.Save(FileName, project with { View = view }, null);
+        File.WriteAllText(Path.Combine(home, "A", "tree_n.dds"), "new normal");
+        File.WriteAllText(Path.Combine(home, "B", Normal), "also changed");
+
+        // Real WPF controls on a dedicated STA. No native picker or user input.
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var app = new Viewer.App();
+                app.Dispatcher.InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        app.InitializeComponent();
+                        var window = new Viewer.MainWindow
+                        {
+                            ShowActivated = false, ShowInTaskbar = false,
+                            WindowStartupLocation = System.Windows.WindowStartupLocation.Manual,
+                            Left = -30000, Top = -30000
+                        };
+                        window.Show();
+                        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
+                        await window.OpenProject(FileName, false);
+                        for (int i = 0; i < 200 && !window.Verification.Text.StartsWith("Checked"); i++)
+                            await Task.Delay(25);
+                        Assert.StartsWith("Checked 2", window.Verification.Text);
+                        Assert.Equal(2, window.Files.Items.Count);
+                        Assert.Equal(view.Focus, Assert.IsType<TextureSet>(window.Files.SelectedItem).Key);
+                        Assert.True(window.Inspect.IsVisible);
+                        Assert.Equal(view.Map, window.PathLabel.Text);
+                        Assert.Equal(view.Map, window.CurrentView().Map);
+                        Assert.False(File.Exists(FileName + ".bak"));
+                    }
+                    catch (Exception ex) { failure = ex; }
+                    finally { app.Shutdown(); }
+                }, System.Windows.Threading.DispatcherPriority.Background);
+                app.Run();
+            }
+            catch (Exception ex) { failure = ex; }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "WPF verification timed out");
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public void ValidateBeforeReplacing()
+    {
+        var digest = ProjectFile.Save(FileName, project, null);
+        Assert.Throws<ArgumentException>(() => ProjectFile.Save(Path.Combine(home, "absent", "x.anima.json"), project, null));
+        Assert.Throws<InvalidDataException>(() => ProjectFile.Save(FileName, project with { Sources = [] }, digest));
+        Assert.Throws<InvalidDataException>(() => ProjectFile.Save(FileName, project with { Version = 2 }, digest));
+        Assert.Equal(digest, ProjectFile.Read(FileName).Digest);
+        File.WriteAllText(FileName, "{\"version\":2}");
+        Assert.Throws<InvalidDataException>(() => ProjectFile.Read(FileName));
+    }
+}

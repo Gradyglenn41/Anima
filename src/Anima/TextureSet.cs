@@ -13,6 +13,7 @@ internal sealed class TextureSet(string key)
     public Dictionary<int, Bundle> Results { get; } = [];
     public int Added { get; set; }
     public bool Changed { get; set; }
+    public bool Checking { get; set; }
     public string[] Paths { get; } = Suffixes.Select(s => key + s + ".dds")
         .Where(p => TextureSource.Stem(p) == key).ToArray();
 
@@ -74,6 +75,14 @@ internal sealed class TextureSet(string key)
         return new(provider, maps);
     }
 
+    public Bundle[] Revalidate(string root, Decision choice, CancellationToken token = default)
+    {
+        var required = choice.Exceptions.Values.Select(e => e.Source!.Identity).ToHashSet();
+        if (choice.Source != null) required.Add(choice.Source.Identity);
+        return Sources.Values.Where(s => required.Contains(s.Provider.Identity))
+            .Select(s => s.Provider.Id).Prepend(0).Select(id => Read(root, id, token)).ToArray();
+    }
+
     // The viewer captures both displayed bundles before starting background I/O.
     // Never consult mutable UI results from the worker or commit an old preview.
     public (Bundle Baseline, Bundle Pick)? Recheck(string root, Bundle before, Bundle seen,
@@ -95,12 +104,23 @@ internal sealed class TextureSet(string key)
         Results[id] = bundle;
     }
 
+    // Locking a row changes no evidence. Reject a different pick or map exception
+    // so its replacement can be checked independently.
+    public bool FinishVerification(Decision started, Decision? current, Bundle[] reads)
+    {
+        if (current == null || (started with { Locked = current.Locked }) != current) return false;
+        foreach (var bundle in reads) Accept(bundle);
+        Checking = false;
+        return true;
+    }
+
     public bool Resolved(Decision choice)
     {
-        if (Changed || Stale(choice) || choice.SelectionWarning != null || !Results.ContainsKey(0))
+        if (Checking || Changed || Stale(choice) || choice.SelectionWarning != null || !Results.ContainsKey(0))
             return false;
         bool Checked(Provider? source) => source != null && Results.Values.Any(r =>
-            r.Source.Origin == source.Origin && r.Source.Kind == source.Kind && r.Source.Error == null);
+            r.Source.Identity == source.Identity && r.Source.Kind == source.Kind && r.Source.Error == null);
+        if (choice.Baseline?.Maps.Values.Any(m => m.Status == "read-error") == true) return false;
         return Checked(choice.Source) && choice.Exceptions.Values.All(p => Checked(p.Source));
     }
 
@@ -113,7 +133,7 @@ internal sealed class TextureSet(string key)
         if (choice == null) return false;
         int? Find(Provider provider) => provider.Id == 0 ? 0 :
             Sources.Values.FirstOrDefault(s => s.Provider.Error == null &&
-                s.Provider.Origin == provider.Origin && s.Provider.Kind == provider.Kind)?.Provider.Id;
+                s.Provider.Identity == provider.Identity && s.Provider.Kind == provider.Kind)?.Provider.Id;
         bool Different(Bundle previous)
         {
             int? id = Find(previous.Source);
@@ -125,8 +145,8 @@ internal sealed class TextureSet(string key)
             {
                 var pick = pair.Value;
                 int? id = Find(pick.Source!);
-                return id == null || Results.TryGetValue(id.Value, out var now) &&
-                    (!now.Maps.TryGetValue(pair.Key, out var sample) || !Review.Matches(pick, now.Source, sample));
+                return id == null || choice.Baseline == null && Results.TryGetValue(0, out var baseline) && baseline.Hash(pair.Key) != pick.BaselineHash ||
+                    Results.TryGetValue(id.Value, out var now) && (!now.Maps.TryGetValue(pair.Key, out var sample) || !Review.Matches(pick, now.Source, sample));
             });
     }
 }
@@ -146,7 +166,7 @@ internal record Bundle(Provider Source, Dictionary<string, Sample> Maps)
         Base == null ? (Normals.Any() ? "Normal only" : "No base") :
         NormalHash == null ? "Missing normal" : null;
 
-    public bool SameRead(Bundle other) => Source.Origin == other.Source.Origin && Source.Kind == other.Source.Kind &&
+    public bool SameRead(Bundle other) => Source.Identity == other.Source.Identity && Source.Kind == other.Source.Kind &&
         Maps.Count == other.Maps.Count && Maps.All(pair =>
             other.Maps.TryGetValue(pair.Key, out var sample) && sample.Member == pair.Value.Member &&
             sample.Sha256 == pair.Value.Sha256 && sample.Status == pair.Value.Status);

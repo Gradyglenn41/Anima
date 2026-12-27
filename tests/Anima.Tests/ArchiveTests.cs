@@ -97,6 +97,26 @@ public class ArchiveTests
     }
 
     [Fact]
+    public void RevalidationChecksExactArchiveMemberAndMembership()
+    {
+        var original = Archive(1, new Member(Road, 1), new Member(@"textures\road_n.dds", 2));
+        original.Identify(Guid.NewGuid());
+        var row = TextureSet.Group([original]).Single();
+        var choice = new Decision("Selected", original.Provider, Group: row.Read("", 1));
+        foreach (var changed in new[]
+        {
+            Archive(2, new Member(Road, 1)),
+            Archive(2, new Member(Road, 1), new Member("Textures/Road_N.dds", 2))
+        })
+        {
+            changed.Identify(original.Provider.Reference);
+            var current = TextureSet.Group([changed]).Single();
+            current.Accept(current.Read("", 2));
+            Assert.True(current.Stale(choice));
+        }
+    }
+
+    [Fact]
     public void CompanionCollisionIsAmbiguousAndReviewRequiresExactMember()
     {
         var source = Archive(1, new Member("Textures/Road.dds", 7),

@@ -21,6 +21,7 @@ public partial class MainWindow
 
     private void Shortcut(object sender, KeyEventArgs e)
     {
+        if (ProjectShortcut(e)) return;
         if (indexing || choosing || Keyboard.FocusedElement is TextBox or ComboBox || e.IsRepeat && e.Key is not (Key.Up or Key.Down)) return;
         if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Z or Key.Y)
             History(e.Key == Key.Y);
@@ -46,6 +47,9 @@ public partial class MainWindow
     {
         var d = review.Get(row.Key);
         List<string> parts = [];
+        if (row.Checking) parts.Add("Verifying…");
+        if (otherGame || game && row.Results.TryGetValue(0, out var baseline) && baseline.Hash(row.Base) == null)
+            parts.Add("Baseline unresolved");
         if (Stale(row)) parts.Add("Changed · review again");
         if (IsNew(row)) parts.Add("New alternative");
         if (d != null)
@@ -190,7 +194,7 @@ public partial class MainWindow
             string name = TextureSource.MapRole(path);
             if (CurrentPick(path) is Provider chosen)
                 name += $"  ·  {(chosen.Id == 0 ? "Current" : ShortName(chosen.Origin))}";
-            var map = ActionButton(name, () => ShowPath(row, path));
+            var map = ActionButton(name, () => { NavigationChanged(); ShowPath(row, path); });
             if (path == currentPath) map.Style = (Style)FindResource("Primary");
             map.ToolTip = path;
             Maps.Children.Add(map);
@@ -252,13 +256,13 @@ public partial class MainWindow
         var buttons = new WrapPanel { Margin = new(0, 7, 0, 0) };
         var select = ActionButton(id == 0 ? "Keep set" : "Select set", () => SelectBundle(row, id),
             unlocked && !excluded && data.Included.Any());
-        if (review.Get(row.Key) is { Pending: false } d && d.Source?.Origin == provider.Origin) select.Style = (Style)FindResource("Primary");
+        if (review.Get(row.Key) is { Pending: false } d && d.Source?.Identity == provider.Identity) select.Style = (Style)FindResource("Primary");
         buttons.Children.Add(select);
         if (ShowDetails.IsChecked == true)
         {
             var exception = ActionButton("Use map", () => SelectBundle(row, id, path, preview),
                 unlocked && !excluded && preview.Image != null && preview.Sample.Sha256 == data.Hash(path));
-            if (CurrentPick(path)?.Origin == provider.Origin) exception.Style = (Style)FindResource("Primary");
+            if (CurrentPick(path)?.Identity == provider.Identity) exception.Style = (Style)FindResource("Primary");
             buttons.Children.Add(exception);
         }
         if (id != 0)
@@ -267,7 +271,7 @@ public partial class MainWindow
             {
                 review.ToggleExclusion(row.Key, provider);
                 Changed(row);
-            }, unlocked && review.Get(row.Key)?.Source?.Origin != provider.Origin));
+            }, unlocked && review.Get(row.Key)?.Source?.Identity != provider.Identity));
             buttons.Children.Add(ActionButton("Defaults…", () => Defaults(row.Sources[id], row.Key)));
         }
         controls.Children.Add(buttons);
@@ -296,7 +300,7 @@ public partial class MainWindow
         string[] eligible = [];
         var apply = ActionButton("Apply pending defaults", () =>
         {
-            review.Apply(eligible, source.Provider);
+            review.Apply(eligible, source.Provider, (string)scope.SelectedItem);
             window.Close();
             FilterPaths(path);
         });

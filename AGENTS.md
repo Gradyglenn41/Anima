@@ -1,6 +1,6 @@
 # Working on Anima
 
-Next is **1D.1 · Save and reopen projects** in [issue #6](https://github.com/Gradyglenn41/Anima/issues/6). Read the [plan](ROADMAP.md#phase-1d1), [1C.4 results and corrections](docs/PHASE_1C4.md), [comparison rules](docs/PHASE_1B.md) and [viewer instructions](README.md#compare-visually). Keep automatic game archive priority separate in [#4](https://github.com/Gradyglenn41/Anima/issues/4).
+Next is **1D.2 · Approve and build** in [issue #6](https://github.com/Gradyglenn41/Anima/issues/6). Read the [four checkpoints](ROADMAP.md#1d2--approve-and-build), [persistence results and corrections](docs/PHASE_1D1.md), [comparison rules](docs/PHASE_1B.md) and [viewer workflow](README.md#save-and-resume). Keep [#4](https://github.com/Gradyglenn41/Anima/issues/4) open for effective game archive priority.
 
 ## Working agreement
 
@@ -18,14 +18,23 @@ Next is **1D.1 · Save and reopen projects** in [issue #6](https://github.com/Gr
 
 When a private assignment authorizes visual delivery, use only its verified owner-only phase folder for reviewed comparison PNGs. Keep raw evidence local and keep private links and folder IDs out of GitHub. The command-line checks need no screenshots.
 
-## Phase 1D.1
+## Phase 1D.2
 
-- Start with a local, versioned JSON project. Keep project files, autosaves and backups private and separate from input roots, game Data, MO2 Overwrite and generated mods. Store review data and references only. No asset copies or thumbnail database.
+Use one focused branch and draft PR with four working checkpoints. Reference #6 and leave it open for owner review.
+
+- **A · Approve.** Preview the scoped contact sheet and counts before accepting a batch. Apply provider, category and folder preferences in that order. Protect explicit picks, map exceptions, locks, exclusions and deferrals. Approval applies only to the displayed decisions and evidence. A pending default grants no permission to copy.
+- **B · Plan.** Show the effective maps, sources, dependencies, fallbacks and blockers. Keep normals attached unless explicitly overridden. Distinguish required and optional companions. Recheck membership, baseline, provider, exact archive member and SHA-256 against fresh reads before copying. Block ambiguous, unverifiable or changed inputs per set. Keep unrelated decisions intact.
+- **C · Build.** Stage a clean loose mod outside game, source and deployment trees. Validate paths and output hashes. Keep a private manifest outside the payload. Use original providers even when prior output wins. Omit cleared files and redundant baseline copies. Preserve the last good build on failure. Never clean an arbitrary directory or modify installed mods.
+- **D · Verify.** Use disposable data and an isolated MO2 setup for the [rebuild and rollback trial](ROADMAP.md#1d2--approve-and-build). Check effective hashes with output enabled and disabled. Anima must never enable its own output. Report actual Windows evidence and limitations separately. No live deployment, Skyrim launch, download import, packing or distribution in this phase.
+
+## Project invariants
+
+- Keep versioned JSON and compatibility with existing v1 projects. Keep project files, autosaves and backups private and separate from input roots, entire known game installations, MO2 Overwrite and generated mods. Store review data and references only. No asset copies or thumbnail database.
 - Provide explicit Save, Save As and Open. After a destination is chosen, autosave settled edits safely. Write and validate a temporary file beside the destination, replace atomically and retain a recoverable previous version. Preserve the last good project on failed or interrupted writes. Report unsaved changes.
 - Validate schema, paths and source references before replacing a session. Handle malformed or newer files without overwriting them. A missing pack is recoverable. Preserve its decisions and let the user retry or locate it. Do not infer provider identity from a display number, filename or matching hash.
 - Restore the selected set, deliberate exceptions, locks, exclusions, deferrals, pending defaults and review position. Keep current baseline evidence, prior selections and new alternatives distinct. Recheck membership and hashes of reviewed maps before counting them as resolved. Leave unchecked or changed choices pending and preserve unaffected work.
 - Test a real save and restart, same-name normal edits, reordered providers, a missing and relocated input, failed save, backup recovery and a new competing pack. Include a representative mixed-resolution Windows trial. See the [acceptance checks](ROADMAP.md#phase-1d1).
-- Stop at project recovery and revalidation. Bulk approval, loose export and rollback are 1D.2. Preserve `inspect`, `compare`, their JSON and exit codes. A game loose miss stays unresolved.
+- Confirm a different game root before switching. Keep a launch mismatch unresolved. Retain valid reads across lock changes and retry revised picks. Preserve the active map and focus through background verification unless the user navigates elsewhere. Preserve `inspect`, `compare`, their JSON and exit codes. A game loose miss stays unresolved.
 
 ## Viewer invariants
 

@@ -6,6 +6,7 @@ internal record Decision(string Action, Provider? Source = null, Sample? Reviewe
     bool Locked = false, bool Pending = false, string? BaselineHash = null,
     Bundle? Group = null, Bundle? Baseline = null)
 {
+    public string? Scope { get; init; }
     public int Generation { get; init; }
     public ImmutableDictionary<string, Decision> Exceptions { get; init; } =
         ImmutableDictionary<string, Decision>.Empty;
@@ -49,10 +50,14 @@ internal sealed class Review
 {
     // Immutable roots share unchanged entries. A whole set (or pending batch)
     // is one history entry, including the acknowledgement of a newly added pack.
-    private record State(ImmutableDictionary<string, Decision> Decisions,
+    internal record State(ImmutableDictionary<string, Decision> Decisions,
         ImmutableHashSet<(string Key, string Origin)> Exclusions);
     private State state = new(ImmutableDictionary<string, Decision>.Empty,
         ImmutableHashSet<(string, string)>.Empty);
+    public State Snapshot => state;
+    public static Review Restore(State saved) => new() { state = saved };
+    public event Action? Edited;
+
     private readonly Stack<(string Key, State Value)> undo = [];
     private readonly Stack<(string Key, State Value)> redo = [];
 
@@ -62,6 +67,7 @@ internal sealed class Review
         undo.Push((key, state));
         redo.Clear();
         state = next;
+        Edited?.Invoke();
     }
 
     public string? Move(bool forward)
@@ -69,13 +75,14 @@ internal sealed class Review
         if (!(forward ? redo : undo).TryPop(out var entry)) return null;
         (forward ? undo : redo).Push((entry.Key, state));
         state = entry.Value;
+        Edited?.Invoke();
         return entry.Key;
     }
 
     public bool HasWork => state.Decisions.Count > 0 || state.Exclusions.Count > 0;
     public int ReviewedCount => state.Decisions.Values.Count(d => d.Reviewed != null);
     public Decision? Get(string key) => state.Decisions.GetValueOrDefault(key);
-    public bool Excluded(string key, Provider provider) => state.Exclusions.Contains((key, provider.Origin));
+    public bool Excluded(string key, Provider provider) => state.Exclusions.Contains((key, provider.Identity));
 
     public void Choose(string key, Decision? value)
     {
@@ -107,7 +114,7 @@ internal sealed class Review
     public void Defer(string key, int generation)
     {
         var d = Get(key) ?? new Decision("Deferred");
-        Choose(key, d with { Action = "Deferred", Generation = generation, Group = null, Baseline = null, Source = null, Pending = false });
+        Choose(key, d with { Action = "Deferred", Generation = generation, Group = null, Baseline = null, Source = null, Scope = null, Pending = false });
     }
 
     public void ToggleLock(string key)
@@ -119,9 +126,9 @@ internal sealed class Review
     public void ToggleExclusion(string key, Provider provider)
     {
         var d = Get(key);
-        if (d?.Locked == true || d?.Source?.Origin == provider.Origin ||
-            d?.Exceptions.Values.Any(x => x.Source?.Origin == provider.Origin) == true) return;
-        var value = (key, provider.Origin);
+        if (d?.Locked == true || d?.Source?.Identity == provider.Identity ||
+            d?.Exceptions.Values.Any(x => x.Source?.Identity == provider.Identity) == true) return;
+        var value = (key, provider.Identity);
         Save(key, state with { Exclusions = Excluded(key, provider)
             ? state.Exclusions.Remove(value) : state.Exclusions.Add(value) });
     }
@@ -129,7 +136,7 @@ internal sealed class Review
     public bool Eligible(string key, Provider source) =>
         !Excluded(key, source) && (Get(key) is null or { Pending: true, Locked: false, Exceptions.Count: 0 });
 
-    public void Apply(IEnumerable<string> keys, Provider source)
+    public void Apply(IEnumerable<string> keys, Provider source, string scope = "Provider")
     {
         var result = state.Decisions;
         string? first = null;
@@ -137,13 +144,13 @@ internal sealed class Review
             if (Eligible(key, source))
             {
                 first ??= key;
-                result = result.SetItem(key, new("Default", source, Pending: true));
+                result = result.SetItem(key, new Decision("Default", source, Pending: true) { Scope = scope });
             }
         if (first != null) Save(first, state with { Decisions = result });
     }
 
     public static bool Matches(Decision choice, Provider source, Sample sample) =>
-        choice.Source?.Origin == source.Origin && choice.Source.Kind == source.Kind &&
+        choice.Source?.Identity == source.Identity && choice.Source.Kind == source.Kind &&
         choice.Reviewed?.Sha256 != null && choice.Reviewed.Sha256 == sample.Sha256 &&
         choice.Reviewed.Member == sample.Member;
 }

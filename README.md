@@ -2,7 +2,7 @@
 
 Anima is a Windows toolkit in development for comparing Skyrim Special Edition textures and managing NPC appearance. Its read-only commands inspect a loose file or compare alternatives through Mod Organizer 2 (MO2) or against a standalone asset tree.
 
-The [Phase 1C.4 viewer](docs/PHASE_1C4.md) groups each base texture with matching maps from the same provider. Use Overview to compare several sets at once, then open [Inspect](docs/PHASE_1C.md) for linked detail views. Decisions last until the window closes. There is no project save or export yet.
+The [Phase 1C.4 viewer](docs/PHASE_1C4.md) groups each base texture with matching maps from the same provider. Use Overview to compare several sets at once, then open [Inspect](docs/PHASE_1C.md) for linked detail views. The [Phase 1D.1 viewer](docs/PHASE_1D1.md) saves decisions locally and verifies them when you reopen a project. Export remains planned for 1D.2.
 
 ## Build and test
 
@@ -30,11 +30,18 @@ Keep the publish directory together. The viewer needs the x64 .NET 10 Desktop Ru
 3. The left column is current. Choose **Keep** or **Select** for a whole set. A choice includes the same provider's unambiguous, readable companions. A warning or pending proposal needs attention. A mapped DDS carries no sibling information. Hover over the map count or warning to see membership and known gaps.
 4. Use **Pin** and the page arrows for large provider lists. Uncheck **Collapse duplicates** to expand equal sets. A gap never moves another provider into that column.
 5. Double-click a row or press Space for **Inspect**. Use the wheel to zoom, drag to pan and click the zoom value to fit. Open **Maps** for an individual map and **Use map** for a deliberate exception. Remove that exception to follow the set again. **Defaults** previews pending suggestions only.
-6. **Refresh** after changing inputs. An unavailable provider keeps its previous paths without providing cached bytes. Restore the source and retry **Refresh**, or choose the failed top-level input under **Provider** and use **Locate unavailable input**. A nested archive belongs to its folder. Moving a source requires reviewing affected choices. Changing the baseline starts a fresh review.
+6. **Refresh** after changing inputs. An unavailable provider keeps its previous paths without providing cached bytes. Restore the source and retry **Refresh**, or choose the failed top-level input under **Provider** and use **Locate unavailable input**. A nested archive belongs to its folder. Anima verifies the relocated source before counting its selections as resolved. Changing the baseline starts a fresh review.
 
 **Map exceptions.** Both **Select set** and **Use map** recheck the displayed source and current baseline. If either changes, refresh and inspect the result again. For example, select a road from one pack and deliberately use a matching normal from another. The first pack still reports its missing normal, but the combined choice can count as resolved. Undo or remove the exception to restore the original gap. A competing normal type stays pending.
 
-The [next phase](ROADMAP.md#phase-1d1) covers saving and recovering local projects. Until then, decisions last only for the current viewer session.
+## Save and resume
+
+1. Start with **New** (Ctrl+N), choose a base and add providers. **Save** (Ctrl+S) asks for a private `.anima.json` file. Its filename supplies the project name. Keep it outside the entire game installation, source mods, Overwrite and output trees.
+2. Use **Open** (Ctrl+O) or run `.\artifacts\viewer\Anima.Viewer.exe --project ".\Projects\Roads.anima.json"`. For virtual Data, launch with the intended MO2 profile and `--game-root`, then use Open. If the saved game location differs, cancel or explicitly open it for review. A mismatch with the launch root stays unresolved until you relaunch against the intended installation. Missing inputs retain their choices. Use **Refresh** or locate them under **Provider**.
+3. The asterisk marks unsaved work. After a save or successful open, Anima autosaves settled edits. **Save As** (Ctrl+Shift+S) switches to another file. **Recover** opens a previous `.anima.json.bak` as an unsaved copy. Give it a fresh name. Undo and redo stay in the current session.
+4. Check **Changed sources** for stale decisions and **New alternatives** for competing packs, including locked choices. Verification runs in the background. Hash-based queues may need **Scan scope**. See the [project format, limits and Windows results](docs/PHASE_1D1.md).
+
+## Review shortcuts
 
 | Shortcut outside text entry | Action |
 | --- | --- |

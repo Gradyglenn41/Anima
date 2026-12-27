@@ -11,6 +11,8 @@ public partial class MainWindow : Window
 {
     private string? root;
     private bool game;
+    private string? launchData;
+    private bool otherGame;
     private readonly List<Candidate> inputs = [];
     private List<TextureSource> sources = [];
     private readonly List<Image> images = [];
@@ -27,11 +29,17 @@ public partial class MainWindow : Window
         Queue.ItemsSource = Queues;
         Queue.SelectedIndex = 0;
         UpdateDecision();
+        InitializeProjects();
         Loaded += async (_, _) =>
         {
             if (Width > SystemParameters.WorkArea.Width || Height > SystemParameters.WorkArea.Height)
                 WindowState = WindowState.Maximized;
             var args = Environment.GetCommandLineArgs();
+            if (args is [_, "--project", var project])
+            {
+                await OpenProject(project, false);
+                return;
+            }
             string? first = null;
             for (int i = 1; i < args.Length; i += 2)
             {
@@ -41,6 +49,7 @@ public partial class MainWindow : Window
                 {
                     case "--base" or "--game-root" when root == null:
                         if (!SetRoot(value, args[i] == "--game-root")) return;
+                        if (game) launchData = root;
                         break;
                     case "--source": inputs.Add(new(value)); break;
                     case "--path" when i >= 3 && args[i - 2] == "--source":
@@ -65,15 +74,13 @@ public partial class MainWindow : Window
         catch (Exception) { Status.Text = "Cannot open this root. Check the path and permissions."; return false; }
         if (root != next || game != isGame)
         {
-            if (review.HasWork && MessageBox.Show(this, "Changing the baseline clears session decisions. Continue?",
-                "Change baseline", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-                return false;
-            review = new();
+            BeginSession(new Review());
             items = [];
             previous.Clear();
         }
         root = next;
         game = isGame;
+        otherGame = false;
         RootLabel.Text = game ? "Game Data   /   Provider unknown" : $"Standalone   /   {ShortName(root)}";
         RootLabel.ToolTip = root;
         return true;
@@ -84,8 +91,12 @@ public partial class MainWindow : Window
     private async void ChooseBase(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Choose standalone asset root" };
-        if (!indexing && dialog.ShowDialog(this) == true && SetRoot(dialog.FolderName, false))
+        if (!indexing && !saving && dialog.ShowDialog(this) == true &&
+            (dialog.FolderName == root && !game || await LeaveProject()) && SetRoot(dialog.FolderName, false))
+        {
             await Index();
+            MarkDirty();
+        }
     }
 
     private async void ChooseSource(object sender, RoutedEventArgs e)
@@ -172,7 +183,7 @@ public partial class MainWindow : Window
     private async Task Index(string? first = null, List<Candidate>? additions = null,
         (int Slot, Candidate[] Inputs)? relocation = null)
     {
-        if (root == null || indexing) return;
+        if (root == null || indexing || restoring || choosing) return;
         indexing = true;
         StopScan();
         ClearPreview();
@@ -180,12 +191,16 @@ public partial class MainWindow : Window
         Status.Text = "Indexing candidate names…";
         var category = (Categories.SelectedItem as Category)?.Name;
         string? folder = Folder.SelectedItem as string;
+        pendingPosition = null;
         var old = items.ToDictionary(r => r.Key);
         int count = sources.Count;
+        Guid filterKey = ReferenceFor(FilterId), pinned = ReferenceFor(pin);
+        var state = review.Snapshot;
         try
         {
             var indexed = await Task.Run(() =>
             {
+                Inspector.Root(root);
                 IReadOnlyList<Candidate> candidates = relocation is { } move ? move.Inputs : inputs;
                 var providers = additions != null ? sources.Concat(TextureSource.Index(additions, count)).ToList()
                     : count == 0 ? TextureSource.Index(inputs) : TextureSource.Refresh(candidates, sources);
@@ -195,7 +210,8 @@ public partial class MainWindow : Window
                     if (source.Provider.Error != null)
                         throw new ArgumentException("Cannot open replacement. Original input retained.");
                 }
-                return (providers, rows: TextureSet.Group(providers));
+                ProjectData.Identify(providers);
+                return (providers, rows: ProjectData.Group(providers, state));
             });
             if (relocation is { } located) inputs[located.Slot] = located.Inputs[located.Slot];
             if (additions != null)
@@ -207,10 +223,12 @@ public partial class MainWindow : Window
             if (additions == null)
             {
                 previous.Clear();
-                pin = page = 0;
                 thumbnails.Clear();
             }
+            bool interrupted = verification != null;
+            verification?.Cancel();
             sources = indexed.providers;
+            pin = Slot(pinned);
             items = indexed.rows;
             foreach (var row in items)
             {
@@ -219,7 +237,7 @@ public partial class MainWindow : Window
                     row.Added = prior.Added;
                     if (additions == null)
                     {
-                        if (prior.Results.Count > 0) previous[row.Key] = prior.Results.Values.ToArray();
+                        if (prior.Results.Count > 0 && review.Get(row.Key)?.Group == null) previous[row.Key] = prior.Results.Values.ToArray();
                     }
                     else
                     {
@@ -227,24 +245,16 @@ public partial class MainWindow : Window
                         foreach (var pair in prior.Results) row.Results.Add(pair.Key, pair.Value);
                     }
                 }
-                if (additions != null && count > 0 && row.Sources.Keys.Any(id => id > count)) row.Added = generation;
+                if (count > 0 && row.Sources.Values.Any(s => prior == null ||
+                    !prior.Sources.Values.Any(p => p.Provider.Reference == s.Provider.Reference))) row.Added = generation;
             }
-            updating = true;
-            int filter = additions == null ? 0 : FilterId;
-            Filter.ItemsSource = sources.Select(s => $"{s.Provider.Id:00}  " +
-                (s.Provider.Error != null ? "Failed · " : "") + ShortName(s.Provider.Origin))
-                .Prepend($"All providers   ·   {sources.Count}").ToArray();
-            Filter.SelectedIndex = filter;
-            UpdateLocate();
-            Folder.ItemsSource = items.Select(r => r.Folder).Distinct().Order(StringComparer.Ordinal)
-                .Prepend("All folders").ToArray();
-            Folder.SelectedIndex = folder == null ? 0 : Math.Max(0, Folder.Items.IndexOf(folder));
-            UpdateCounts(category);
-            updating = false;
+            BindSources(filterKey, folder, category);
             if (requested != null && first != null && !sources.Any(s => s.Contains(requested)))
                 first = "";
             FilterPaths(first, strict: requested != null);
             requested = null;
+            if (count > 0 || additions != null) MarkDirty();
+            if (additions == null || interrupted) VerifyChoices();
         }
         catch (Exception ex)
         {
@@ -265,7 +275,7 @@ public partial class MainWindow : Window
     private void Accept(TextureSet row, Bundle result)
     {
         if (previous.TryGetValue(row.Key, out var before) &&
-            before.FirstOrDefault(b => b.Source.Error == null && b.Source.Origin == result.Source.Origin && b.Source.Kind == result.Source.Kind) is Bundle prior &&
+            before.FirstOrDefault(b => b.Source.Error == null && b.Source.Identity == result.Source.Identity && b.Source.Kind == result.Source.Kind) is Bundle prior &&
             !prior.SameRead(result)) row.Changed = true;
         row.Accept(result);
     }
@@ -301,7 +311,7 @@ public partial class MainWindow : Window
                     foreach (var result in entry.results) Accept(entry.row, result);
                 finished += batch.Length;
             }
-            FilterPaths(Selected?.Key);
+            RefreshQueue();
             foreach (var grid in realized.ToArray()) Populate(grid);
         }
         catch (OperationCanceledException) { }
@@ -313,11 +323,12 @@ public partial class MainWindow : Window
     private bool Stale(TextureSet row) => row.Changed || row.Stale(review.Get(row.Key));
     private bool Done(TextureSet row)
     {
+        if (otherGame) return false;
         var choice = review.Get(row.Key);
         if (choice == null) return !IsNew(row) && row.Results.Count == row.Sources.Count + 1 &&
             row.Results.TryGetValue(0, out var current) && !row.Changed &&
             row.Sources.Keys.All(id => row.Results.TryGetValue(id, out var data) && data.Duplicate(current));
-        return !IsNew(row) && row.Resolved(choice);
+        return !IsNew(row) && row.Resolved(choice) && (!game || row.Results[0].Hash(row.Base) != null);
     }
 
     private bool Matches(TextureSet row)
@@ -327,13 +338,13 @@ public partial class MainWindow : Window
         {
             case 0:
                 if (IsNew(row) || Stale(row)) return true;
-                if (decision == null && Identical(row)) return false;
+                if (!otherGame && decision == null && Identical(row)) return false;
                 return !Done(row) && decision?.Action != "Deferred";
             case 1: return IsNew(row);
             case 3: return Stale(row);
             case 5: return decision?.Action == "Deferred";
             case 6: return decision?.Group != null || decision?.Exceptions.Count > 0;
-            case 8: return row.Results.TryGetValue(0, out var current) && current.Hash(row.Base) == null;
+            case 8: return otherGame || row.Results.TryGetValue(0, out var current) && current.Hash(row.Base) == null;
             case 9: return true;
         }
         var ids = Candidates(row);
@@ -351,7 +362,7 @@ public partial class MainWindow : Window
     private bool Identical(TextureSet row)
     {
         if (!row.Results.TryGetValue(0, out var baseline) || Stale(row)) return false;
-        return Candidates(row).All(id => row.Results.TryGetValue(id, out var data) && data.Duplicate(baseline));
+        return row.Sources.Count != 0 && Candidates(row).All(id => row.Results.TryGetValue(id, out var data) && data.Duplicate(baseline));
     }
 
     private void UpdateCounts(string? active = null)
@@ -377,6 +388,7 @@ public partial class MainWindow : Window
     private void ScopeChanged(object sender, RoutedEventArgs e)
     {
         if (!IsLoaded || updating || indexing) return;
+        NavigationChanged();
         StopScan();
         if (sender == Filter) { page = 0; UpdateLocate(); }
         FilterPaths(Selected?.Key);
@@ -384,10 +396,10 @@ public partial class MainWindow : Window
 
     private void QueueChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (IsLoaded && !updating && !indexing) FilterPaths(Selected?.Key);
+        if (IsLoaded && !updating && !indexing) { NavigationChanged(); FilterPaths(Selected?.Key); }
     }
 
-    private void FilterPaths(string? target = null, bool strict = false)
+    private void FilterPaths(string? target = null, bool strict = false, ProjectView? resume = null)
     {
         UpdateCounts();
         string category = ((Category)Categories.SelectedItem).Name;
@@ -406,15 +418,17 @@ public partial class MainWindow : Window
         Files.ItemsSource = visible;
         var pick = visible.FirstOrDefault(r => r.Key == target) ?? (strict ? null : visible.FirstOrDefault());
         Files.SelectedItem = pick;
-        if (pick != null) Files.ScrollIntoView(pick);
-        updating = false;
+        bool matched = resume != null && pick != null && pick.Key == resume.Focus;
+        if (pick != null && !matched) Files.ScrollIntoView(pick);
         if (pick == null && Inspect.IsVisible) SetInspect(false);
+        updating = false;
         Status.Text = sources.Any(s => s.Provider.Error != null) ? "Provider unavailable · see provider list and refresh to retry" :
             strict && pick == null ? "No matching candidate path" :
             items.Length == 0 ? "Set a base, then drop folders, mapped DDS files or SSE archives" :
             pick == null ? "No matches · scan this scope or change filters" :
             "1–4  Select column     ↑ ↓  Move     Space  Inspect     D  Defer     Ctrl+Z / Y  Undo / Redo";
-        OpenSelected();
+        if (matched) RestorePosition(resume!);
+        else OpenSelected();
     }
 
     private void RefreshStats(int count)
@@ -471,6 +485,7 @@ public partial class MainWindow : Window
             {
                 var button = ActionButton(pin == id ? "Unpin" : "Pin", () =>
                 {
+                    NavigationChanged();
                     pin = pin == id ? 0 : id;
                     page = 0;
                     Redraw();
@@ -501,7 +516,7 @@ public partial class MainWindow : Window
 
     private void Navigate(object sender, SelectionChangedEventArgs e)
     {
-        if (!updating) OpenSelected();
+        if (!updating) { NavigationChanged(); OpenSelected(); }
     }
 
     private void OpenSelected()
@@ -510,16 +525,17 @@ public partial class MainWindow : Window
         UpdateDecision();
         if (Inspect.IsVisible && Selected is TextureSet row)
             ShowPath(row, requested ?? (row.Sources.Values.Any(s => s.Contains(row.Base)) ? row.Base :
-                row.Members(row.Sources.Values.First()).First()));
+                row.Sources.Values.SelectMany(row.Members).FirstOrDefault() ?? row.Base));
     }
 
-    private void PreviousPage(object sender, RoutedEventArgs e) { page--; Redraw(); }
-    private void NextPage(object sender, RoutedEventArgs e) { page++; Redraw(); }
+    private void PreviousPage(object sender, RoutedEventArgs e) { page--; NavigationChanged(); Redraw(); }
+    private void NextPage(object sender, RoutedEventArgs e) { page++; NavigationChanged(); Redraw(); }
     private void ToggleView(object sender, RoutedEventArgs e) => SetInspect(!Inspect.IsVisible);
 
     private void SetInspect(bool inspect)
     {
         if (inspect && Selected == null) return;
+        NavigationChanged();
         Overview.Visibility = inspect ? Visibility.Hidden : Visibility.Visible;
         Inspect.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
         Mode.Content = inspect ? "Overview  ·  Space" : "Inspect  ·  Space";
@@ -634,7 +650,7 @@ public partial class MainWindow : Window
         }
         card.Children.Add(area);
         Panes.Children.Add(new Border { Child = card, CornerRadius = new(9), Margin = new(5, 0, 5, 0),
-            Background = ColorOf("#1B2532"), BorderBrush = ColorOf(CurrentPick(currentPath!)?.Origin == p.Provider.Origin ? "#75E3C2" : "#344053"), BorderThickness = new(1) });
+            Background = ColorOf("#1B2532"), BorderBrush = ColorOf(CurrentPick(currentPath!)?.Identity == p.Provider.Identity ? "#75E3C2" : "#344053"), BorderThickness = new(1) });
     }
 
     private void Zoom(double factor)

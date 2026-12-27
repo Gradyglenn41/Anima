@@ -1,7 +1,12 @@
 namespace Anima;
 
 public record Candidate(string Origin, string? Relative = null);
-public record Provider(int Id, string Origin, string Kind, int? Parent = null, string? Error = null);
+public record Provider(int Id, string Origin, string Kind, int? Parent = null, string? Error = null)
+{
+    // Internal properties never change the public CLI report.
+    internal Guid Reference { get; init; }
+    internal string Identity => Reference == Guid.Empty ? Origin : Reference.ToString("N");
+}
 public record Sample(int Id, string Status, long? Size = null, string? Sha256 = null,
     string? Warning = null, string? Member = null, int? ShadowedBy = null);
 public record TextureRow(string Path, string Role, Sample Baseline, Sample[] Candidates, int[] PossibleArchives);

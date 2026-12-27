@@ -18,6 +18,17 @@
     <TextBlock Name="RootLabel" Text="Choose a standalone base to begin" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
   </Border>
+  <DockPanel DockPanel.Dock="Top" Margin="20,7">
+   <StackPanel Orientation="Horizontal">
+    <Button Content="New" Click="NewProject" ToolTip="New project (Ctrl+N)"/>
+    <Button Content="Open…" Click="ChooseProject" ToolTip="Open project (Ctrl+O)"/>
+    <Button Content="Save" Click="SaveProject" ToolTip="Save (Ctrl+S)"/>
+    <Button Content="Save As…" Click="SaveCopy" ToolTip="Save As (Ctrl+Shift+S)"/>
+    <Button Content="Recover…" Click="Recover" ToolTip="Open a previous .anima.json.bak copy"/>
+   </StackPanel>
+   <TextBlock Name="Verification" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+   <TextBlock Name="ProjectStatus" Margin="14,0" Text="Untitled" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{StaticResource Mint}"/>
+  </DockPanel>
   <Border DockPanel.Dock="Bottom" Padding="20,10" Background="#171F2B">
    <DockPanel>
     <TextBlock Name="Progress" DockPanel.Dock="Right" Foreground="{StaticResource Mint}"/>
